@@ -37,6 +37,12 @@ services:
     routing: prefix
     prefix: /resume
 
+  - name: company-insight
+    port: 8083
+    description: SH Platform Company Insight Service
+    routing: prefix
+    prefix: /company
+
 # ===== Spring Boot 외 고정 모니터링 타겟 (prometheus.yml) =====
 static_targets:
   - job: prometheus

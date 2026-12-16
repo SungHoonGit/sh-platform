@@ -39,6 +39,15 @@ scrape_configs:
           service: resume-platform
           __path__: /home/ubuntu/sh-platform/logs/resume-platform/*.log
 
+  - job_name: spring-boot-company-insight
+    static_configs:
+      - targets:
+          - localhost
+        labels:
+          job: spring-boot
+          service: company-insight-platform
+          __path__: /home/ubuntu/sh-platform/logs/company-insight-platform/*.log
+
   - job_name: nginx-access
     static_configs:
       - targets:

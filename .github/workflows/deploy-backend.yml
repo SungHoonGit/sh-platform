@@ -81,15 +81,24 @@ jobs:
             npm run build
             cd /home/ubuntu/sh-platform
 
+            # Company Insight Frontend build (backend JAR static resources)
+            cd modules/company-insight/frontend
+            rm -rf node_modules .vite || true
+            npm install
+            npm run build
+            cd /home/ubuntu/sh-platform
+
             # Backend builds (테스트는 CI/운영 검증, 로컬/서버 빌드에서는 제외)
             ./gradlew :common:clean :common:build -x test -q
             ./gradlew :modules:auth:backend:clean :modules:auth:backend:build -x test -q
             ./gradlew :modules:scraper:backend:clean :modules:scraper:backend:build -x test -q
             ./gradlew :modules:resume:backend:clean :modules:resume:backend:build -x test -q
+            ./gradlew :modules:company-insight:backend:clean :modules:company-insight:backend:build -x test -q
 
             cp modules/auth/backend/build/libs/sh-platform-auth-*.jar builds/sh-platform-auth.jar
             cp modules/scraper/backend/build/libs/sh-platform-scraper-*.jar builds/sh-platform-scraper.jar
             cp modules/resume/backend/build/libs/sh-platform-resume-*.jar builds/sh-platform-resume.jar
+            cp modules/company-insight/backend/build/libs/sh-platform-company-insight-*.jar builds/sh-platform-company-insight.jar
 
             # Platform Frontend build
             cd platform/frontend
@@ -145,6 +154,10 @@ jobs:
             # 앱 메뉴 관리 테이블 v1 (INSERT IGNORE 라 관리자 수정값 유지)
             mysql -h "$MYSQL_HOST" -u "$MYSQL_USER" sh_pass < docs/auth/ddl-menus-v1.sql
 
+            # company-insight schema (idempotent)
+            mysql -h "$MYSQL_HOST" -u "$MYSQL_USER" -e "CREATE DATABASE IF NOT EXISTS company_insight CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;" || true
+            mysql -h "$MYSQL_HOST" -u "$MYSQL_USER" company_insight < docs/company-insight/ddl-company-insight-v1.sql
+
             # Infra config sync (infra/services.yml 에서 생성된 파일 — render_config.py 산출물)
             sudo cp infra/generated/prometheus.yml /etc/prometheus/prometheus.yml
             sudo cp infra/generated/promtail-config.yaml /etc/promtail/promtail-config.yaml
@@ -153,11 +166,18 @@ jobs:
             sudo systemctl reload prometheus
             sudo systemctl restart promtail
 
-            sudo systemctl stop sh-platform-auth sh-platform-scraper sh-platform-resume 2>/dev/null || true
+            sudo systemctl stop sh-platform-auth sh-platform-scraper sh-platform-resume sh-platform-company-insight 2>/dev/null || true
             sleep 2
 
             sudo systemctl start sh-platform-auth && sleep 10
-            sudo systemctl start sh-platform-scraper sh-platform-resume
+            sudo systemctl start sh-platform-scraper sh-platform-resume sh-platform-company-insight
+
+            # company-insight health check (backend direct port)
+            for i in $(seq 1 20); do
+              code=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8083/actuator/health || true)
+              if [ "$code" = "200" ]; then echo "company-insight healthy"; break; fi
+              echo "waiting company-insight ($i/20) http=$code"; sleep 3
+            done
 
             # Nginx config sync (git managed)
             sudo mkdir -p /var/www/sh-platform
