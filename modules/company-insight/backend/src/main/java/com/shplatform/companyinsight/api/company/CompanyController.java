@@ -1,0 +1,39 @@
+package com.shplatform.companyinsight.api.company;
+
+import com.shplatform.common.dto.ApiResponse;
+import com.shplatform.companyinsight.domain.company.CompanyService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import java.util.List;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/v1/companies")
+@Tag(name = "Company", description = "Company search/detail API")
+public class CompanyController {
+
+    private final CompanyService companyService;
+
+    public CompanyController(CompanyService companyService) {
+        this.companyService = companyService;
+    }
+
+    @GetMapping
+    @Operation(summary = "Search companies by name")
+    public ResponseEntity<ApiResponse<List<CompanyService.CompanySummary>>> search(
+            @RequestParam(name = "q", required = false, defaultValue = "") String q,
+            @RequestParam(name = "limit", required = false, defaultValue = "20") int limit) {
+        return ResponseEntity.ok(ApiResponse.success(companyService.search(q, limit)));
+    }
+
+    @GetMapping("/{id}")
+    @Operation(summary = "Get company detail")
+    public ResponseEntity<ApiResponse<CompanyService.CompanyDetail>> get(@PathVariable("id") Long id) {
+        return ResponseEntity.ok(ApiResponse.success(companyService.get(id)));
+    }
+}
