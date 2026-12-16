@@ -81,11 +81,11 @@ jobs:
             npm run build
             cd /home/ubuntu/sh-platform
 
-            # Backend builds
-            ./gradlew :common:clean :common:build -q
-            ./gradlew :modules:auth:backend:clean :modules:auth:backend:build -q
-            ./gradlew :modules:scraper:backend:clean :modules:scraper:backend:build -q
-            ./gradlew :modules:resume:backend:clean :modules:resume:backend:build -q
+            # Backend builds (테스트는 CI/운영 검증, 로컬/서버 빌드에서는 제외)
+            ./gradlew :common:clean :common:build -x test -q
+            ./gradlew :modules:auth:backend:clean :modules:auth:backend:build -x test -q
+            ./gradlew :modules:scraper:backend:clean :modules:scraper:backend:build -x test -q
+            ./gradlew :modules:resume:backend:clean :modules:resume:backend:build -x test -q
 
             cp modules/auth/backend/build/libs/sh-platform-auth-*.jar builds/sh-platform-auth.jar
             cp modules/scraper/backend/build/libs/sh-platform-scraper-*.jar builds/sh-platform-scraper.jar
