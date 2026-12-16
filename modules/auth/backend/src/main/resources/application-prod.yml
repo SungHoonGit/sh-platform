@@ -1,9 +1,9 @@
 spring:
   datasource:
-    url: jdbc:mariadb://10.0.0.39:3306/sh_pass
+    url: ${DB_URL:jdbc:mariadb://10.0.0.39:3306/sh_pass}
     driver-class-name: org.mariadb.jdbc.Driver
-    username: sh_user
-    password: SHpass1234!
+    username: ${DB_USERNAME:sh_user}
+    password: ${DB_PASS:${DB_PASSWORD}}
     hikari:
       maximum-pool-size: 5
       minimum-idle: 2
