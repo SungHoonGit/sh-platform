@@ -41,7 +41,7 @@ sudo /home/ubuntu/sh-platform/scripts/backup-mysql.sh
 ```bash
 # 1) 덤프 복원 (백업 시점의 스냅샷)
 gzip -dc backup/20260914/resume_platform_20260914_030012.sql.gz | \
-  mysql -h 10.0.0.39 -u sh_user -p'SHpass1234!' resume_platform
+  mysql -h 10.0.0.39 -u sh_user -p'<DB_PASS>' resume_platform
 
 # 2) 시작 좌표 확인 (백업 시점의 binlog 좌표)
 cat backup/20260914/binlog-status.txt
@@ -55,7 +55,7 @@ mysqlbinlog \
   --stop-datetime="2026-09-14 12:00:00" \
   /var/lib/mysql/mysql-bin.000123 \
   /var/lib/mysql/mysql-bin.000124 \
-  | mysql -h 10.0.0.39 -u sh_user -p'SHpass1234!' resume_platform
+  | mysql -h 10.0.0.39 -u sh_user -p'<DB_PASS>' resume_platform
 ```
 
 > **PITR 성공 조건**: binlog 파일이 스냅샷 좌표부터 **아직 서버에 남아 있어야** 함(아래 6 참고).

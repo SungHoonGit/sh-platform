@@ -50,7 +50,7 @@ backend/src/main/java/com/shplatform/auth/
 # DB
 SPRING_DATASOURCE_URL=jdbc:mariadb://10.0.0.39:3306/auth_platform
 SPRING_DATASOURCE_USERNAME=sh_user
-SPRING_DATASOURCE_PASSWORD=SHpass1234!
+SPRING_DATASOURCE_PASSWORD=<DB_PASS>
 
 # JWT
 JWT_PRIVATE_KEY=...

@@ -19,19 +19,22 @@ jobs:
           username: ${{ secrets.OCI_SSH_USER }}
           key: ${{ secrets.OCI_SSH_KEY }}
           script: |
+            export DB_PASS='${{ secrets.DB_PASS || secrets.DB_PASSWORD }}'
+            DB_HOST='${{ secrets.DB_HOST || '10.0.0.39' }}'
+            DB_USER='${{ secrets.DB_USERNAME || 'sh_user' }}'
             if [ -n "${{ github.event.inputs.database }}" ]; then
-              # 특정 DB만 실행
+              # 특정 DB 문서 생성
               java -jar /opt/schemaSpy/schemaspy-6.2.4.jar \
                 -t mariadb \
-                -host 10.0.0.39 \
+                -host "$DB_HOST" \
                 -port 3306 \
                 -db "${{ github.event.inputs.database }}" \
-                -u sh_user \
-                -p "SHpass1234!" \
+                -u "$DB_USER" \
+                -p "$DB_PASS" \
                 -dp /opt/schemaSpy/mariadb-java-client-3.5.3.jar \
                 -o /var/www/schemaSpy/${{ github.event.inputs.database }} \
                 -s "${{ github.event.inputs.database }}"
             else
-              # 전체 실행
-              sudo /opt/schemaSpy/run-all.sh
+              # 전체 문서 생성
+              sudo DB_PASS="$DB_PASS" DB_HOST="$DB_HOST" DB_USER="$DB_USER" /opt/schemaSpy/run-all.sh
             fi

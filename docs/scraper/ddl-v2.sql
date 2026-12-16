@@ -1,7 +1,7 @@
 -- ============================================================
 -- Scraper Platform DDL v2 (통합 버전)
 -- Database: scraper_platform
--- 실행: mysql -h 10.0.0.39 -u sh_user -p'SHpass1234!' scraper_platform < docs/scraper/ddl-v2.sql
+-- 실행: mysql -h 10.0.0.39 -u sh_user -p'<DB_PASS>' scraper_platform < docs/scraper/ddl-v2.sql
 -- ============================================================
 
 -- ============================================================

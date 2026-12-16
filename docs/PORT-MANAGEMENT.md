@@ -180,7 +180,7 @@ DOMAIN=sunghoonyk.duckdns.org
 DB_HOST=10.0.0.39
 DB_PORT=3306
 DB_USER=sh_user
-DB_PASS=SHpass1234!
+DB_PASS=<DB_PASS>
 
 # API URL
 AUTH_BASE_URL=https://sunghoonyk.duckdns.org

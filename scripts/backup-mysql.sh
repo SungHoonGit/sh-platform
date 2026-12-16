@@ -19,10 +19,9 @@ DB_USER="${DB_USER:-sh_user}"
 # 1) 환경변수 → 2) .env → 3) 기본값(CI 배포와 동일한 운영 계정)
 DB_PASS="${DB_PASS:-${DB_USER_PASSWORD:-${MYSQL_PASSWORD:-$(
   [ -f /home/ubuntu/sh-platform/.env ] && sed -n -E \
-    's/^[[:space:]]*(DB_PASSWORD|MYSQL_PASSWORD|DB_USER_PASSWORD)[[:space:]]*=[[:space:]]*"?([^"[:space:]]+)"?.*/\2/p' \
+    's/^[[:space:]]*(DB_PASS|DB_PASSWORD|MYSQL_PASSWORD|DB_USER_PASSWORD)[[:space:]]*=[[:space:]]*"?([^"[:space:]]+)"?.*/\2/p' \
     /home/ubuntu/sh-platform/.env | head -1 || true
 )}}}"
-DB_PASS="${DB_PASS:-SHpass1234!}"
 
 DATABASES=(sh_pass scraper_platform resume_platform)
 STAMP="$(date +%Y%m%d_%H%M%S)"

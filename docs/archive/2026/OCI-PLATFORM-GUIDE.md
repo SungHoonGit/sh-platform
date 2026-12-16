@@ -49,7 +49,7 @@ RESUME_PORT=8082
 PORTFOLIO_PORT=8083
 DB_HOST=10.0.0.39
 DB_USER=sh_user
-DB_PASS=SHpass1234!
+DB_PASS=<DB_PASS>
 SCRAPER_BASE_URL=https://sunghoonyk.duckdns.org/scraper
 RESUME_BASE_URL=https://sunghoonyk.duckdns.org/resume
 PORTFOLIO_BASE_URL=https://sunghoonyk.duckdns.org/portfolio
@@ -65,7 +65,7 @@ ssh oci-web
 sudo mysql
 
 # 앱 계정 접속
-mysql -u sh_user -p'SHpass1234!' scraper_platform
+mysql -u sh_user -p'<DB_PASS>' scraper_platform
 ```
 
 ### DB 목록
