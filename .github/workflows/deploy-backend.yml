@@ -107,6 +107,10 @@ jobs:
 
             # DDL 먼저 실행 (scraper가 ddl-auto:validate 이므로 재시작 전 필수)
             export MYSQL_PWD='${{ secrets.DB_PASS || secrets.DB_PASSWORD }}'
+            if [ -z "$MYSQL_PWD" ] && [ -f /home/ubuntu/sh-platform/.env ]; then
+              MYSQL_PWD=$(sed -n -E 's/^[[:space:]]*(DB_PASS|DB_PASSWORD)[[:space:]]*=[[:space:]]*"?([^"]+)"?.*/\2/p' /home/ubuntu/sh-platform/.env | head -1)
+              export MYSQL_PWD
+            fi
             MYSQL_HOST='${{ secrets.DB_HOST || '10.0.0.39' }}'
             MYSQL_USER='${{ secrets.DB_USERNAME || 'sh_user' }}'
             mysql -h "$MYSQL_HOST" -u "$MYSQL_USER" scraper_platform < docs/scraper/ddl-v2.sql
