@@ -154,9 +154,9 @@ jobs:
             # 앱 메뉴 관리 테이블 v1 (INSERT IGNORE 라 관리자 수정값 유지)
             mysql -h "$MYSQL_HOST" -u "$MYSQL_USER" sh_pass < docs/auth/ddl-menus-v1.sql
 
-            # company-insight schema (idempotent)
-            mysql -h "$MYSQL_HOST" -u "$MYSQL_USER" -e "CREATE DATABASE IF NOT EXISTS company_insight CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;" || true
-            mysql -h "$MYSQL_HOST" -u "$MYSQL_USER" company_insight < docs/company-insight/ddl-company-insight-v1.sql
+            # company-insight schema (idempotent, non-blocking until DB/grant is ready)
+            mysql -h "$MYSQL_HOST" -u "$MYSQL_USER" -e "CREATE DATABASE IF NOT EXISTS company_insight CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;" || echo "[WARN] company_insight DB create skipped (grant/db admin needed)"
+            mysql -h "$MYSQL_HOST" -u "$MYSQL_USER" company_insight < docs/company-insight/ddl-company-insight-v1.sql || echo "[WARN] company_insight DDL skipped (DB not ready)
 
             # Infra config sync (infra/services.yml 에서 생성된 파일 — render_config.py 산출물)
             sudo cp infra/generated/prometheus.yml /etc/prometheus/prometheus.yml
@@ -170,9 +170,10 @@ jobs:
             sleep 2
 
             sudo systemctl start sh-platform-auth && sleep 10
-            sudo systemctl start sh-platform-scraper sh-platform-resume sh-platform-company-insight
+            sudo systemctl start sh-platform-scraper sh-platform-resume
+            sudo systemctl start sh-platform-company-insight || echo "[WARN] company-insight start failed (check DB/grant/env)"
 
-            # company-insight health check (backend direct port)
+            # company-insight health check (backend direct port, non-blocking)
             for i in $(seq 1 20); do
               code=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8083/actuator/health || true)
               if [ "$code" = "200" ]; then echo "company-insight healthy"; break; fi
