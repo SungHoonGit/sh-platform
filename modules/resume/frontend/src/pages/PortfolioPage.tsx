@@ -23,9 +23,13 @@ export default function PortfolioPage() {
   }, []);
 
   const load = useCallback(() => {
+    if (!documentId) {
+      setItems([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
-    const params = documentId ? { documentId: String(documentId) } : undefined;
-    apiGet<PortfolioItem[]>(PORTFOLIO_ENDPOINT, params)
+    apiGet<PortfolioItem[]>(PORTFOLIO_ENDPOINT, { documentId: String(documentId) })
       .then(setItems)
       .catch(() => setItems([]))
       .finally(() => setLoading(false));
