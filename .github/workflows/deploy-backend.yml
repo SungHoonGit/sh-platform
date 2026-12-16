@@ -156,7 +156,7 @@ jobs:
 
             # company-insight schema (idempotent, non-blocking until DB/grant is ready)
             mysql -h "$MYSQL_HOST" -u "$MYSQL_USER" -e "CREATE DATABASE IF NOT EXISTS company_insight CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;" || echo "[WARN] company_insight DB create skipped (grant/db admin needed)"
-            mysql -h "$MYSQL_HOST" -u "$MYSQL_USER" company_insight < docs/company-insight/ddl-company-insight-v1.sql || echo "[WARN] company_insight DDL skipped (DB not ready)
+            mysql -h "$MYSQL_HOST" -u "$MYSQL_USER" company_insight < docs/company-insight/ddl-company-insight-v1.sql || echo "[WARN] company_insight DDL skipped (DB not ready)"
 
             # Infra config sync (infra/services.yml 에서 생성된 파일 — render_config.py 산출물)
             sudo cp infra/generated/prometheus.yml /etc/prometheus/prometheus.yml
