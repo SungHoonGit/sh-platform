@@ -4,6 +4,7 @@ import com.shplatform.companyinsight.infrastructure.address.CompanyAddressEntity
 import com.shplatform.companyinsight.infrastructure.address.CompanyAddressRepository;
 import com.shplatform.companyinsight.infrastructure.company.CompanyEntity;
 import com.shplatform.companyinsight.infrastructure.company.CompanyRepository;
+import com.shplatform.companyinsight.infrastructure.nps.NpsApiClient;
 import com.shplatform.companyinsight.infrastructure.nps.NpsWorkplaceMonthlyEntity;
 import com.shplatform.companyinsight.infrastructure.nps.NpsWorkplaceMonthlyRepository;
 import java.io.BufferedReader;
@@ -30,17 +31,22 @@ import org.springframework.transaction.annotation.Transactional;
 public class NpsImportServiceImpl implements NpsImportService {
     private static final Logger log = LoggerFactory.getLogger(NpsImportServiceImpl.class);
     private static final Charset MS949 = Charset.forName("MS949");
+    private static final int API_MAX_ROWS = 10000;
+    private static final int API_PER_PAGE = 1000;
 
     private final NpsWorkplaceMonthlyRepository npsRepository;
     private final CompanyRepository companyRepository;
     private final CompanyAddressRepository addressRepository;
+    private final NpsApiClient apiClient;
 
     public NpsImportServiceImpl(NpsWorkplaceMonthlyRepository npsRepository,
                                 CompanyRepository companyRepository,
-                                CompanyAddressRepository addressRepository) {
+                                CompanyAddressRepository addressRepository,
+                                NpsApiClient apiClient) {
         this.npsRepository = npsRepository;
         this.companyRepository = companyRepository;
         this.addressRepository = addressRepository;
+        this.apiClient = apiClient;
     }
 
     @Override
@@ -58,6 +64,7 @@ public class NpsImportServiceImpl implements NpsImportService {
                 return new ImportResult(0, 0, 0, 0);
             }
             Map<String, Integer> idx = headerIndex(headerLine);
+            String ref = (referenceYyyymm != null && !referenceYyyymm.isBlank()) ? referenceYyyymm : "000000";
             String line;
             while ((line = br.readLine()) != null) {
                 if (line.isBlank()) continue;
@@ -67,31 +74,16 @@ public class NpsImportServiceImpl implements NpsImportService {
                     String bizNo = digits(get(cols, idx, "사업자등록번호", "사업장등록번호", "bizno"));
                     String name = text(get(cols, idx, "사업장명", "사업장명칭", "업체명", "name"));
                     if (name.isBlank()) { skipped++; continue; }
-                    String norm = normalize(name);
-                    String ref = (referenceYyyymm != null && !referenceYyyymm.isBlank()) ? referenceYyyymm : "000000";
-                    if (bizNo != null && npsRepository.existsByBizNoAndReferenceYyyymmAndWorkplaceNameNorm(bizNo, ref, norm)) {
-                        skipped++; continue;
-                    }
-                    NpsWorkplaceMonthlyEntity e = new NpsWorkplaceMonthlyEntity();
-                    String addressText = text(get(cols, idx, "사업장주소", "주소", "address"));
-                    String postalCode = digits(get(cols, idx, "우편번호", "zip"));
-                    e.setBizNo(bizNo);
-                    e.setWorkplaceName(name);
-                    e.setWorkplaceNameNorm(norm);
-                    e.setAddressText(addressText);
-                    e.setPostalCode(postalCode);
-                    e.setEmployeeCount(toInt(get(cols, idx, "가입자수", "직원수", "employee")));
-                    e.setSubscriberCount(toInt(get(cols, idx, "가입자수", "subscriber")));
-                    e.setMonthlyCharge(toLong(get(cols, idx, "당월고지금액", "고지금액", "charge")));
-                    e.setNewJoinCount(toInt(get(cols, idx, "신규취득자수", "신규")));
-                    e.setLostJoinCount(toInt(get(cols, idx, "상실가입자수", "상실")));
-                    e.setReferenceYyyymm(ref);
-                    e.setSourceFileName(path.getFileName().toString());
-                    Long companyId = resolveCompanyId(bizNo, name);
-                    e.setCompanyId(companyId);
-                    npsRepository.save(e);
-                    upsertWorkplaceAddress(companyId, addressText, postalCode);
-                    inserted++;
+                    Integer count = toInt(get(cols, idx, "가입자수", "직원수", "employee"));
+                    boolean saved = saveRow(bizNo, name,
+                            text(get(cols, idx, "사업장주소", "주소", "address")),
+                            digits(get(cols, idx, "우편번호", "zip")),
+                            count, count,
+                            toLong(get(cols, idx, "당월고지금액", "고지금액", "charge")),
+                            toInt(get(cols, idx, "신규취득자수", "신규")),
+                            toInt(get(cols, idx, "상실가입자수", "상실")),
+                            ref, path.getFileName().toString());
+                    if (saved) inserted++; else skipped++;
                 } catch (Exception ex) {
                     failed++;
                     if (failed <= 5) log.warn("NPS row skip: {}", ex.toString());
@@ -103,6 +95,71 @@ public class NpsImportServiceImpl implements NpsImportService {
         log.info("NPS import done file={} ref={} total={} inserted={} skipped={} failed={}",
                 path.getFileName(), referenceYyyymm, total, inserted, skipped, failed);
         return new ImportResult(total, inserted, skipped, failed);
+    }
+
+    @Override
+    public ImportResult importApi(int maxRows) {
+        int target = Math.max(1, Math.min(maxRows, API_MAX_ROWS));
+        String uddi = apiClient.resolveUddi();
+        int perPage = Math.min(API_PER_PAGE, target);
+        int page = 1;
+        int total = 0;
+        int inserted = 0;
+        int skipped = 0;
+        int failed = 0;
+        while (total < target) {
+            NpsApiClient.PageResult result = apiClient.fetchPage(uddi, page, perPage);
+            if (result.rows().isEmpty()) break;
+            for (NpsApiClient.NpsRow row : result.rows()) {
+                if (total >= target) break;
+                total++;
+                try {
+                    String name = text(row.workplaceName());
+                    if (name.isBlank()) { skipped++; continue; }
+                    String ref = row.referenceYyyymm() != null && row.referenceYyyymm().length() == 6
+                            ? row.referenceYyyymm() : "000000";
+                    boolean saved = saveRow(row.bizNo(), name, text(row.addressText()), row.postalCode(),
+                            row.subscriberCount(), row.subscriberCount(), row.monthlyCharge(),
+                            row.newJoinCount(), row.lostJoinCount(), ref, row.sourceFileName());
+                    if (saved) inserted++; else skipped++;
+                } catch (Exception ex) {
+                    failed++;
+                    if (failed <= 5) log.warn("NPS API row skip: {}", ex.toString());
+                }
+            }
+            if ((long) page * perPage >= result.totalCount()) break;
+            page++;
+        }
+        log.info("NPS API import done uddi={} total={} inserted={} skipped={} failed={}",
+                uddi, total, inserted, skipped, failed);
+        return new ImportResult(total, inserted, skipped, failed);
+    }
+
+    private boolean saveRow(String bizNo, String name, String addressText, String postalCode,
+                            Integer employeeCount, Integer subscriberCount, Long monthlyCharge,
+                            Integer newJoinCount, Integer lostJoinCount, String ref, String sourceName) {
+        String norm = normalize(name);
+        if (bizNo != null && npsRepository.existsByBizNoAndReferenceYyyymmAndWorkplaceNameNorm(bizNo, ref, norm)) {
+            return false;
+        }
+        NpsWorkplaceMonthlyEntity e = new NpsWorkplaceMonthlyEntity();
+        e.setBizNo(bizNo);
+        e.setWorkplaceName(name);
+        e.setWorkplaceNameNorm(norm);
+        e.setAddressText(addressText);
+        e.setPostalCode(postalCode);
+        e.setEmployeeCount(employeeCount);
+        e.setSubscriberCount(subscriberCount);
+        e.setMonthlyCharge(monthlyCharge);
+        e.setNewJoinCount(newJoinCount);
+        e.setLostJoinCount(lostJoinCount);
+        e.setReferenceYyyymm(ref);
+        e.setSourceFileName(sourceName);
+        Long companyId = resolveCompanyId(bizNo, name);
+        e.setCompanyId(companyId);
+        npsRepository.save(e);
+        upsertWorkplaceAddress(companyId, addressText, postalCode);
+        return true;
     }
 
     private void upsertWorkplaceAddress(Long companyId, String addressText, String postalCode) {

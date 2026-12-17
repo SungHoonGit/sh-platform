@@ -10,6 +10,8 @@ import org.springframework.data.repository.query.Param;
 public interface CompanyRepository extends JpaRepository<CompanyEntity, Long> {
     List<CompanyEntity> findByDisplayNameContainingIgnoreCaseOrderByDisplayNameAsc(String q, Pageable pageable);
     Optional<CompanyEntity> findFirstByBizNo(String bizNo);
+    List<CompanyEntity> findByBizNoIsNotNullOrderByIdAsc(Pageable pageable);
+    List<CompanyEntity> findByCorpRegNoIsNotNullOrderByIdAsc(Pageable pageable);
 
     /**
      * 지도 영역(bounding box) 내 좌표가 있는 회사 주소를 조회한다.

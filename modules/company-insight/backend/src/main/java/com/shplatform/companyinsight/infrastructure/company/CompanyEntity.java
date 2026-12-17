@@ -65,5 +65,7 @@ public class CompanyEntity {
     public void setCompanyKey(String companyKey) { this.companyKey = companyKey; }
     public void setDisplayName(String displayName) { this.displayName = displayName; }
     public void setBizNo(String bizNo) { this.bizNo = bizNo; }
+    public void setCorpRegNo(String corpRegNo) { this.corpRegNo = corpRegNo; }
+    public void setCompanyStatus(String companyStatus) { this.companyStatus = companyStatus; }
     public void setSourceUpdatedAt(LocalDateTime sourceUpdatedAt) { this.sourceUpdatedAt = sourceUpdatedAt; }
 }

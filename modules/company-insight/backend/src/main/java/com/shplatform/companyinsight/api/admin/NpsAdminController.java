@@ -30,4 +30,11 @@ public class NpsAdminController {
             @RequestParam("referenceYyyymm") String referenceYyyymm) {
         return ResponseEntity.ok(ApiResponse.success(npsImportService.importCsv(filePath, referenceYyyymm)));
     }
+
+    @PostMapping("/api-sync")
+    @Operation(summary = "Sync NPS workplaces from odcloud OpenAPI (latest monthly snapshot)")
+    public ResponseEntity<ApiResponse<NpsImportService.ImportResult>> syncApi(
+            @RequestParam(name = "maxRows", required = false, defaultValue = "1000") int maxRows) {
+        return ResponseEntity.ok(ApiResponse.success(npsImportService.importApi(maxRows)));
+    }
 }
