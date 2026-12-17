@@ -79,9 +79,21 @@ jobs:
             echo "-- NPS uddi latest --"
             curl -s -o /tmp/nps_api.json -w "http=%{http_code}\n" "https://api.odcloud.kr/api/15083277/v1/uddi:95cfb15f-c82b-43ad-acb2-93379d9ba82a?page=1&perPage=1&returnType=JSON&serviceKey=$dgk" || true
             head -c 300 /tmp/nps_api.json; echo
-            echo "-- SBIZ rectangle --"
-            curl -s -o /tmp/sbiz.json -w "http=%{http_code}\n" "https://apis.data.go.kr/B553077/api/open/sdsc2/storeListInRectangle?serviceKey=$dgk&pageNo=1&numOfRows=1&minx=126.9&miny=37.5&maxx=127.0&maxy=37.6&type=json" || true
+            echo "-- SBIZ key special chars --"
+            echo "plus=$(printf '%s' "$dgk" | grep -o '+' | wc -l) slash=$(printf '%s' "$dgk" | grep -o '/' | wc -l) eq=$(printf '%s' "$dgk" | grep -o '=' | wc -l)"
+            echo "-- SBIZ rectangle (encoded key, no type) --"
+            ek=$(python3 -c "import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1],safe=''))" "$dgk")
+            curl -s -o /tmp/sbiz.json -w "http=%{http_code}\n" "https://apis.data.go.kr/B553077/api/open/sdsc2/storeListInRectangle?serviceKey=$ek&pageNo=1&numOfRows=1&minx=127.031000&miny=37.509715&maxx=127.035730&maxy=37.510900&type=json" || true
             head -c 400 /tmp/sbiz.json; echo
+            echo "-- SBIZ rectangle (raw key, type=json, xml accept) --"
+            curl -s -o /tmp/sbiz2.json -w "http=%{http_code}\n" "https://apis.data.go.kr/B553077/api/open/sdsc2/storeListInRectangle?ServiceKey=$dgk&pageNo=1&numOfRows=10&minx=127.031000&miny=37.509715&maxx=127.035730&maxy=37.510900&type=json" || true
+            head -c 400 /tmp/sbiz2.json; echo
+            echo "-- SBIZ radius --"
+            curl -s -o /tmp/sbiz3.json -w "http=%{http_code}\n" "https://apis.data.go.kr/B553077/api/open/sdsc2/storeListInRadius?serviceKey=$ek&pageNo=1&numOfRows=1&radius=100&cx=127.033&cy=37.510&type=json" || true
+            head -c 400 /tmp/sbiz3.json; echo
+            echo "-- SBIZ rectangle default xml --"
+            curl -s -o /tmp/sbiz4.xml -w "http=%{http_code}\n" "https://apis.data.go.kr/B553077/api/open/sdsc2/storeListInRectangle?serviceKey=$ek&pageNo=1&numOfRows=1&minx=127.031000&miny=37.509715&maxx=127.035730&maxy=37.510900" || true
+            head -c 400 /tmp/sbiz4.xml; echo
             echo "-- NTS status --"
             curl -s -o /tmp/nts.json -w "http=%{http_code}\n" -X POST "https://api.odcloud.kr/api/nts-businessman/v1/status?serviceKey=$dgk" -H "Content-Type: application/json" -d '{"b_no":["1208800767"]}' || true
             head -c 400 /tmp/nts.json; echo
