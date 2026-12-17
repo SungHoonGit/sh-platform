@@ -7,6 +7,7 @@ import com.shplatform.common.exception.ErrorCode;
 import com.shplatform.companyinsight.infrastructure.address.CompanyAddressRepository;
 import com.shplatform.companyinsight.infrastructure.company.CompanyEntity;
 import com.shplatform.companyinsight.infrastructure.company.CompanyRepository;
+import com.shplatform.companyinsight.infrastructure.kcomwel.EmploymentInsuranceRepository;
 import com.shplatform.companyinsight.infrastructure.nps.NpsWorkplaceMonthlyEntity;
 import com.shplatform.companyinsight.infrastructure.nps.NpsWorkplaceMonthlyRepository;
 import com.shplatform.companyinsight.infrastructure.snapshot.SourceSnapshotEntity;
@@ -35,15 +36,18 @@ public class CompanyServiceImpl implements CompanyService {
     private final CompanyAddressRepository addressRepository;
     private final NpsWorkplaceMonthlyRepository npsRepository;
     private final SourceSnapshotRepository snapshotRepository;
+    private final EmploymentInsuranceRepository insuranceRepository;
 
     public CompanyServiceImpl(CompanyRepository companyRepository,
                               CompanyAddressRepository addressRepository,
                               NpsWorkplaceMonthlyRepository npsRepository,
-                              SourceSnapshotRepository snapshotRepository) {
+                              SourceSnapshotRepository snapshotRepository,
+                              EmploymentInsuranceRepository insuranceRepository) {
         this.companyRepository = companyRepository;
         this.addressRepository = addressRepository;
         this.npsRepository = npsRepository;
         this.snapshotRepository = snapshotRepository;
+        this.insuranceRepository = insuranceRepository;
     }
 
     @Override
@@ -90,7 +94,14 @@ public class CompanyServiceImpl implements CompanyService {
                 e.getRepresentativeName(), e.getCompanyStatus(),
                 e.getFoundedDate() == null ? null : e.getFoundedDate().toString(),
                 e.getEmployeeCount(), e.getIndustryName(),
-                addresses(id), employmentTrend(id), businessStatus(id), financial(id));
+                addresses(id), employmentTrend(id), businessStatus(id), financial(id), insuranceCoverage(id));
+    }
+
+    private List<InsuranceCoverage> insuranceCoverage(Long companyId) {
+        return insuranceRepository.findByCompanyIdOrderByInsuranceTypeAsc(companyId).stream()
+                .map(i -> new InsuranceCoverage(i.getInsuranceType(), i.getWorkplaceName(), i.getPermanentCount(),
+                        i.getAddressText(), i.getEstablishedDate(), i.getJoinType()))
+                .toList();
     }
 
     private List<CompanyAddressView> addresses(Long companyId) {

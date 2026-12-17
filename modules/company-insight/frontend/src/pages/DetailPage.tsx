@@ -34,6 +34,14 @@ type FinancialInfo = {
   collectedAt?: string | null;
   fields: Record<string, unknown>;
 };
+type InsuranceCoverage = {
+  insuranceType: string;
+  workplaceName?: string | null;
+  permanentCount?: number | null;
+  addressText?: string | null;
+  establishedDate?: string | null;
+  joinType?: string | null;
+};
 type Detail = {
   id: number;
   displayName: string;
@@ -49,6 +57,7 @@ type Detail = {
   employmentTrend: EmploymentPoint[];
   businessStatus?: BusinessStatus | null;
   financial?: FinancialInfo | null;
+  insuranceCoverage?: InsuranceCoverage[] | null;
 };
 
 const STATUS_LABEL: Record<string, string> = {
@@ -134,6 +143,9 @@ export default function DetailPage({ id }: { id: number }) {
   const trend = [...detail.employmentTrend].reverse();
   const maxSubscribers = Math.max(1, ...trend.map((t) => t.subscriberCount ?? 0));
   const statusLabel = detail.businessStatus?.status || STATUS_LABEL[detail.companyStatus ?? ""] || detail.companyStatus;
+  const latestNps = trend.length > 0 ? (trend[trend.length - 1].subscriberCount ?? trend[trend.length - 1].employeeCount) : null;
+  const insurances = detail.insuranceCoverage ?? [];
+  const insuranceLabel: Record<string, string> = { "1": "산재보험", "2": "고용보험" };
 
   return (
     <div className="mx-auto max-w-5xl px-6 py-8">
@@ -194,6 +206,23 @@ export default function DetailPage({ id }: { id: number }) {
               ))}
             </ul>
           )}
+        </Card>
+
+        <Card title="보험별 인원" note="국민연금 · 근로복지공단">
+          <Row
+            label="국민연금 가입자수"
+            value={latestNps == null ? null : `${formatNumber(latestNps)}명`}
+          />
+          {insurances.map((ins) => (
+            <Row
+              key={ins.insuranceType}
+              label={insuranceLabel[ins.insuranceType] ?? `보험 ${ins.insuranceType}`}
+              value={ins.permanentCount == null ? null : `${formatNumber(ins.permanentCount)}명`}
+            />
+          ))}
+          {insurances.length === 0 ? (
+            <div className="pt-2 text-xs text-slate-400">고용/산재보험 데이터가 없습니다. (근로복지공단 동기화 후 표시됩니다)</div>
+          ) : null}
         </Card>
 
         <Card title="등기 정보" note="외부 확인 필요">

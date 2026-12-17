@@ -14,6 +14,19 @@ public interface CompanyRepository extends JpaRepository<CompanyEntity, Long> {
     List<CompanyEntity> findByCorpRegNoIsNotNullOrderByIdAsc(Pageable pageable);
 
     /**
+     * 기업기본정보(FSC_CORP_BASIC) 스냅샷이 아직 없는 회사를 조회한다.
+     */
+    @Query("""
+            SELECT c FROM CompanyEntity c
+            WHERE NOT EXISTS (
+                SELECT s.id FROM SourceSnapshotEntity s
+                WHERE s.companyId = c.id AND s.sourceCode = 'FSC_CORP_BASIC'
+            )
+            ORDER BY c.id ASC
+            """)
+    List<CompanyEntity> findProfileCandidates(Pageable pageable);
+
+    /**
      * 회사명/사업자등록번호/주소를 부분일치로 검색한다.
      *
      * @param q 검색어(회사명·주소)

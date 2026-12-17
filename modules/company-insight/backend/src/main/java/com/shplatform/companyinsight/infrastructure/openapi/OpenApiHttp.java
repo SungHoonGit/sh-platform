@@ -22,6 +22,10 @@ public final class OpenApiHttp {
         return send(HttpRequest.newBuilder(URI.create(url)).timeout(timeout).header("Accept", "application/json").GET().build());
     }
 
+    public static String getXml(String url, Duration timeout) {
+        return send(HttpRequest.newBuilder(URI.create(url)).timeout(timeout).header("Accept", "application/xml").GET().build());
+    }
+
     public static String postJson(String url, String jsonBody, Duration timeout) {
         return send(HttpRequest.newBuilder(URI.create(url))
                 .timeout(timeout)

@@ -4,6 +4,74 @@ import { apiPost } from "../api/client";
 type ImportResult = { total: number; inserted: number; skipped: number; failed: number };
 type GeocodeResult = { processed: number; matched: number; failed: number; remaining: number };
 
+function SyncSection({
+  title,
+  description,
+  endpoint,
+  defaultLimit,
+  keys,
+}: {
+  title: string;
+  description: string;
+  endpoint: string;
+  defaultLimit: number;
+  keys: [string, string][];
+}) {
+  const [limit, setLimit] = useState(String(defaultLimit));
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<Record<string, number> | null>(null);
+  const [error, setError] = useState("");
+
+  const run = async () => {
+    setBusy(true);
+    setError("");
+    setResult(null);
+    try {
+      const n = Number(limit) || defaultLimit;
+      const res = await apiPost<Record<string, number>>(`${endpoint}?limit=${n}`, {});
+      setResult(res);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="mt-8">
+      <h2 className="text-lg font-bold text-slate-900">{title}</h2>
+      <p className="mt-2 text-sm text-slate-600">{description}</p>
+      <div className="mt-4 flex items-end gap-3 rounded-lg border border-slate-200 bg-white p-5">
+        <label className="block w-40">
+          <span className="text-sm font-medium text-slate-700">최대 건수</span>
+          <input
+            value={limit}
+            onChange={(e) => setLimit(e.target.value)}
+            type="number"
+            min={1}
+            max={200}
+            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-500"
+          />
+        </label>
+        <button
+          type="button"
+          onClick={run}
+          disabled={busy}
+          className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
+        >
+          {busy ? "동기화 중..." : "동기화 실행"}
+        </button>
+      </div>
+      {error ? <div className="mt-3 text-sm text-red-600">{error}</div> : null}
+      {result ? (
+        <div className="mt-3 rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-700">
+          {keys.map(([key, label]) => `${label} ${result[key] ?? 0}건`).join(" · ")}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
   const [filePath, setFilePath] = useState("");
   const [referenceYyyymm, setReferenceYyyymm] = useState("");
@@ -185,6 +253,32 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
           </div>
         ) : null}
       </section>
+
+      <SyncSection
+        title="기업기본정보 동기화 (금융위원회)"
+        description="금융위원회 기업개요 조회로 대표자·설립일·법인등록번호·업종·종업원 수를 보강합니다. 스냅샷이 없는 회사만 대상으로 합니다. (최대 200건)"
+        endpoint="/admin/profiles/sync"
+        defaultLimit={100}
+        keys={[
+          ["requested", "대상"],
+          ["matched", "보강"],
+          ["unmatched", "미매칭"],
+          ["failed", "실패"],
+        ]}
+      />
+
+      <SyncSection
+        title="고용/산재보험 동기화 (근로복지공단)"
+        description="사업자등록번호가 있는 회사의 고용보험·산재보험 사업장 현황(상시인원·사업장명·성립일)을 적재합니다. (최대 200건)"
+        endpoint="/admin/employment-insurance/sync"
+        defaultLimit={100}
+        keys={[
+          ["companies", "회사"],
+          ["rows", "사업장"],
+          ["unmatched", "미매칭"],
+          ["failed", "실패"],
+        ]}
+      />
     </div>
   );
 }

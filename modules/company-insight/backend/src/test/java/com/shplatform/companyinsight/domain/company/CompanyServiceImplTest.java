@@ -11,6 +11,8 @@ import com.shplatform.companyinsight.infrastructure.address.CompanyAddressEntity
 import com.shplatform.companyinsight.infrastructure.address.CompanyAddressRepository;
 import com.shplatform.companyinsight.infrastructure.company.CompanyEntity;
 import com.shplatform.companyinsight.infrastructure.company.CompanyRepository;
+import com.shplatform.companyinsight.infrastructure.kcomwel.EmploymentInsuranceEntity;
+import com.shplatform.companyinsight.infrastructure.kcomwel.EmploymentInsuranceRepository;
 import com.shplatform.companyinsight.infrastructure.nps.NpsWorkplaceMonthlyEntity;
 import com.shplatform.companyinsight.infrastructure.nps.NpsWorkplaceMonthlyRepository;
 import com.shplatform.companyinsight.infrastructure.snapshot.SourceSnapshotEntity;
@@ -39,6 +41,9 @@ class CompanyServiceImplTest {
 
     @Mock
     private SourceSnapshotRepository snapshotRepository;
+
+    @Mock
+    private EmploymentInsuranceRepository insuranceRepository;
 
     @InjectMocks
     private CompanyServiceImpl service;
@@ -127,6 +132,12 @@ class CompanyServiceImplTest {
         when(snapshotRepository.findByCompanyIdAndSourceCodeOrderByCollectedAtDesc(1L, "FSC_FINANCE"))
                 .thenReturn(List.of(fsc));
 
+        EmploymentInsuranceEntity insurance = mock(EmploymentInsuranceEntity.class);
+        when(insurance.getInsuranceType()).thenReturn("2");
+        when(insurance.getWorkplaceName()).thenReturn("테스트사업장");
+        when(insurance.getPermanentCount()).thenReturn(12);
+        when(insuranceRepository.findByCompanyIdOrderByInsuranceTypeAsc(1L)).thenReturn(List.of(insurance));
+
         CompanyService.CompanyDetail detail = service.get(1L);
 
         assertThat(detail.addresses()).containsExactly(
@@ -138,5 +149,7 @@ class CompanyServiceImplTest {
         assertThat(detail.businessStatus().taxType()).isEqualTo("일반과세자");
         assertThat(detail.financial().bizYear()).isEqualTo("2025");
         assertThat(detail.financial().fields()).containsEntry("enpSaleAmt", "1000");
+        assertThat(detail.insuranceCoverage()).containsExactly(
+                new CompanyService.InsuranceCoverage("2", "테스트사업장", 12, null, null, null));
     }
 }

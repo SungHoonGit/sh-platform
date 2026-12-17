@@ -50,11 +50,15 @@ public interface CompanyService {
     record FinancialInfo(String bizYear, String statementType, String baseDate,
                          String collectedAt, Map<String, Object> fields) {}
 
+    record InsuranceCoverage(String insuranceType, String workplaceName, Integer permanentCount,
+                             String addressText, String establishedDate, String joinType) {}
+
     record CompanyDetail(Long id, String displayName, String bizNo, String corpRegNo, String dartCorpCode,
                          String representativeName, String companyStatus, String foundedDate,
                          Integer employeeCount, String industryName,
                          List<CompanyAddressView> addresses,
                          List<EmploymentPoint> employmentTrend,
                          BusinessStatus businessStatus,
-                         FinancialInfo financial) {}
+                         FinancialInfo financial,
+                         List<InsuranceCoverage> insuranceCoverage) {}
 }
