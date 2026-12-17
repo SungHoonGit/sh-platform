@@ -178,10 +178,10 @@ jobs:
             sudo systemctl start sh-platform-company-insight || echo "[WARN] company-insight start failed (check DB/grant/env)"
 
             # company-insight health check (backend direct port, non-blocking)
-            for i in $(seq 1 20); do
+            for i in $(seq 1 60); do
               code=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8083/actuator/health || true)
               if [ "$code" = "200" ]; then echo "company-insight healthy"; break; fi
-              echo "waiting company-insight ($i/20) http=$code"; sleep 3
+              echo "waiting company-insight ($i/60) http=$code"; sleep 3
             done
 
             # Nginx config sync (git managed)

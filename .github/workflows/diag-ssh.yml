@@ -58,10 +58,34 @@ jobs:
             ls -la /home/ubuntu/backups/files/ 2>/dev/null
 
             echo "===== COMPANY-INSIGHT SERVICE ====="
-            sudo systemctl status sh-platform-company-insight --no-pager 2>&1 | head -30
-            sudo journalctl -u sh-platform-company-insight --no-pager -n 250 2>&1 | tail -250
-            echo "===== COMPANY-INSIGHT ENV KEYS ====="
-            grep -aoE "^(DATA_GO_KR_SERVICE_KEY|NPS_API_UDDI|NPS_API_OAS_URL|NAVER_GEOCODING_[A-Z_]+|NAVER_MAP_CLIENT_ID)=" /home/ubuntu/sh-platform/.env 2>/dev/null || true
+            sudo systemctl is-active sh-platform-company-insight 2>&1 || true
+            sudo journalctl -u sh-platform-company-insight --no-pager -n 40 2>&1 | tail -40
+
+            echo "===== COMPANY-INSIGHT ENV (key presence only) ====="
+            for k in DATA_GO_KR_SERVICE_KEY NPS_API_UDDI NPS_API_OAS_URL NAVER_GEOCODING_CLIENT_ID NAVER_GEOCODING_CLIENT_SECRET NAVER_MAP_CLIENT_ID; do
+              v=$(grep -a "^$k=" /home/ubuntu/sh-platform/.env 2>/dev/null | head -1 | cut -d= -f2-)
+              echo "$k: len=${#v}"
+            done
             echo "===== COMPANY-INSIGHT TABLES ====="
-            mysql -h 10.0.0.39 -u sh_user -p"${DB_PASS:-sh_pass}" company_insight -e "SHOW TABLES;" 2>&1 | head -30 || true
+            ( set -a; . /home/ubuntu/sh-platform/.env 2>/dev/null; set +a; MYSQL_PWD="${DB_PASS:-$DB_PASSWORD}" mysql -h "${DB_HOST:-10.0.0.39}" -u "${DB_USERNAME:-sh_user}" company_insight -e "SHOW TABLES;" 2>&1 | head -30 ) || true
+
+            echo "===== OPENAPI SMOKE (server-side, key not printed) ====="
+            set -a; . /home/ubuntu/sh-platform/.env 2>/dev/null; set +a
+            dgk="$DATA_GO_KR_SERVICE_KEY"
+            echo "dgk hasPercent=$(echo "$dgk" | grep -c '%')"
+            echo "-- NPS OAS --"
+            curl -s -o /tmp/nps_oas.json -w "http=%{http_code} bytes=%{size_download}\n" "https://infuser.odcloud.kr/oas/docs?namespace=15083277/v1" || true
+            python3 -c "import json;d=json.load(open('/tmp/nps_oas.json'));print('oas paths',len(d.get('paths',{})))" 2>&1 || true
+            echo "-- NPS uddi latest --"
+            curl -s -o /tmp/nps_api.json -w "http=%{http_code}\n" "https://api.odcloud.kr/api/15083277/v1/uddi:95cfb15f-c82b-43ad-acb2-93379d9ba82a?page=1&perPage=1&returnType=JSON&serviceKey=$dgk" || true
+            head -c 300 /tmp/nps_api.json; echo
+            echo "-- SBIZ rectangle --"
+            curl -s -o /tmp/sbiz.json -w "http=%{http_code}\n" "https://apis.data.go.kr/B553077/api/open/sdsc2/storeListInRectangle?serviceKey=$dgk&pageNo=1&numOfRows=1&minx=126.9&miny=37.5&maxx=127.0&maxy=37.6&type=json" || true
+            head -c 400 /tmp/sbiz.json; echo
+            echo "-- NTS status --"
+            curl -s -o /tmp/nts.json -w "http=%{http_code}\n" -X POST "https://api.odcloud.kr/api/nts-businessman/v1/status?serviceKey=$dgk" -H "Content-Type: application/json" -d '{"b_no":["1208800767"]}' || true
+            head -c 400 /tmp/nts.json; echo
+            echo "-- FSC summ --"
+            curl -s -o /tmp/fsc.json -w "http=%{http_code}\n" "https://apis.data.go.kr/1160100/service/GetFinaStatInfoService_V2/getSummFinaStat_V2?serviceKey=$dgk&pageNo=1&numOfRows=1&resultType=json&crno=1208800767&bizYear=2024" || true
+            head -c 400 /tmp/fsc.json; echo
             echo "===== DIAG DONE ====="
