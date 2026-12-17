@@ -70,7 +70,6 @@ public class CompanyEntity {
     public void setSourceUpdatedAt(LocalDateTime sourceUpdatedAt) { this.sourceUpdatedAt = sourceUpdatedAt; }
     public void setRepresentativeName(String representativeName) { this.representativeName = representativeName; }
     public void setFoundedDate(LocalDate foundedDate) { this.foundedDate = foundedDate; }
-    public void setCorpRegNo(String corpRegNo) { this.corpRegNo = corpRegNo; }
     public void setEmployeeCount(Integer employeeCount) { this.employeeCount = employeeCount; }
     public void setIndustryName(String industryName) { this.industryName = industryName; }
 }
