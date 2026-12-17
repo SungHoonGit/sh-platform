@@ -6,7 +6,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
-import com.shplatform.companyinsight.domain.company.CompanyProfileService;
+import com.shplatform.companyinsight.domain.profile.CompanyProfileService;
 import com.shplatform.companyinsight.domain.fsc.FinanceService;
 import com.shplatform.companyinsight.domain.geocode.GeocodingService;
 import com.shplatform.companyinsight.domain.kcomwel.EmploymentInsuranceService;
