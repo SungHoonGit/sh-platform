@@ -15,7 +15,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class MenuService {
 
-    private static final Set<String> APPS = Set.of("scraper", "resume", "platform", "auth");
+    private static final Set<String> APPS = Set.of("scraper", "resume", "platform", "company", "auth");
 
     private final MenuRepository repository;
 

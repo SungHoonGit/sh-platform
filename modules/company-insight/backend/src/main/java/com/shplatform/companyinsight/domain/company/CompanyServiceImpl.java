@@ -39,6 +39,19 @@ public class CompanyServiceImpl implements CompanyService {
         return toDetail(e);
     }
 
+    @Override
+    public List<CompanyMapPoint> mapPoints(double swLat, double swLng, double neLat, double neLng, int limit) {
+        int size = Math.max(1, Math.min(limit, 500));
+        return companyRepository.findMapPoints(swLat, swLng, neLat, neLng, size).stream()
+                .map(r -> new CompanyMapPoint(
+                        ((Number) r[0]).longValue(),
+                        (String) r[1],
+                        ((Number) r[2]).doubleValue(),
+                        ((Number) r[3]).doubleValue(),
+                        (String) r[4]))
+                .toList();
+    }
+
     private CompanySummary toSummary(CompanyEntity e) {
         return new CompanySummary(e.getId(), e.getDisplayName(), e.getBizNo(), e.getCompanyStatus(), e.getIndustryName());
     }

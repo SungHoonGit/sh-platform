@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import type { LucideIcon } from "lucide-react";
-import { Search, CalendarPlus, FileText, Building2 } from "lucide-react";
+import { Search, CalendarPlus, FileText, Building2, Map as MapIcon } from "lucide-react";
 import type { AppMenu, AppName, MenuItem } from "./menuTypes";
 
 /** DB에 저장된 아이콘명 → lucide 컴포넌트 (메뉴에 사용되는 아이콘만) */
-const ICONS: Record<string, LucideIcon> = { Search, CalendarPlus, FileText, Building2 };
+const ICONS: Record<string, LucideIcon> = { Search, CalendarPlus, FileText, Building2, Map: MapIcon };
 
 type RawItem = Omit<MenuItem, "icon"> & { icon?: string };
 type RawMenu = { app: string; items: RawItem[] };

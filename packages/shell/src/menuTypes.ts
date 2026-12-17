@@ -1,7 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import type { DrawerSection } from "./SideDrawer";
 
-export type AppName = "platform" | "scraper" | "resume" | "auth";
+export type AppName = "platform" | "scraper" | "resume" | "company" | "auth";
 export type MenuRole = "ALL" | "ADMIN";
 
 /**

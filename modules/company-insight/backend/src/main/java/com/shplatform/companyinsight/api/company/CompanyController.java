@@ -31,6 +31,17 @@ public class CompanyController {
         return ResponseEntity.ok(ApiResponse.success(companyService.search(q, limit)));
     }
 
+    @GetMapping("/map")
+    @Operation(summary = "Find companies with coordinates within map bounds")
+    public ResponseEntity<ApiResponse<List<CompanyService.CompanyMapPoint>>> map(
+            @RequestParam(name = "swLat") double swLat,
+            @RequestParam(name = "swLng") double swLng,
+            @RequestParam(name = "neLat") double neLat,
+            @RequestParam(name = "neLng") double neLng,
+            @RequestParam(name = "limit", required = false, defaultValue = "200") int limit) {
+        return ResponseEntity.ok(ApiResponse.success(companyService.mapPoints(swLat, swLng, neLat, neLng, limit)));
+    }
+
     @GetMapping("/{id}")
     @Operation(summary = "Get company detail")
     public ResponseEntity<ApiResponse<CompanyService.CompanyDetail>> get(@PathVariable("id") Long id) {

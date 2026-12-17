@@ -24,18 +24,20 @@ export const T = {
   card: "bg-white rounded-xl border border-slate-200 shadow-sm",
 } as const;
 
-export type ShellApp = "platform" | "scraper" | "resume";
+export type ShellApp = "platform" | "scraper" | "resume" | "company";
 
 export const APP_LABELS: Record<ShellApp, string> = {
   platform: "플랫폼",
   scraper: "스크래퍼",
   resume: "이력서",
+  company: "기업정보",
 };
 
 export const APP_HREFS: Record<ShellApp, string> = {
   platform: "/platform",
   scraper: "/scraper/",
   resume: "/resume/",
+  company: "/company/",
 };
 
 /**
@@ -46,4 +48,5 @@ export const APP_HASH_ROUTE: Record<ShellApp, boolean> = {
   platform: false,
   scraper: false,
   resume: true,
+  company: false,
 };
