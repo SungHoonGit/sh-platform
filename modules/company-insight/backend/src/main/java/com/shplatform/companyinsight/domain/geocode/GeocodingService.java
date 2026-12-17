@@ -1,0 +1,14 @@
+package com.shplatform.companyinsight.domain.geocode;
+
+public interface GeocodingService {
+
+    /**
+     * 좌표가 없는 대기 주소를 지오코딩한다(호출당 최대 limit 건).
+     *
+     * @param limit 최대 처리 건수
+     * @return 처리 결과(성공/실패/남은 대기 건수)
+     */
+    Result geocodePending(int limit);
+
+    record Result(int processed, int matched, int failed, long remaining) {}
+}

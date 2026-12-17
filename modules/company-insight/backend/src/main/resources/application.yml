@@ -62,6 +62,7 @@ naver:
   geocoding:
     client-id: ${NAVER_GEOCODING_CLIENT_ID:}
     client-secret: ${NAVER_GEOCODING_CLIENT_SECRET:}
+    base-url: ${NAVER_GEOCODING_BASE_URL:https://maps.apigw.ntruss.com}
 
 logging:
   file:

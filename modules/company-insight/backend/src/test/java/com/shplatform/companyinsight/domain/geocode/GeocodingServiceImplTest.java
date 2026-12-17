@@ -1,0 +1,77 @@
+package com.shplatform.companyinsight.domain.geocode;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.shplatform.companyinsight.infrastructure.address.CompanyAddressEntity;
+import com.shplatform.companyinsight.infrastructure.address.CompanyAddressRepository;
+import com.shplatform.companyinsight.infrastructure.geocode.NaverGeocodingClient;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageRequest;
+
+@ExtendWith(MockitoExtension.class)
+class GeocodingServiceImplTest {
+
+    @Mock
+    private CompanyAddressRepository addressRepository;
+
+    @Mock
+    private NaverGeocodingClient client;
+
+    @InjectMocks
+    private GeocodingServiceImpl service;
+
+    @Test
+    void geocodePendingMarksMatchedAndFailed() {
+        CompanyAddressEntity ok = address(1L, "서울시 중구 세종대로 1");
+        CompanyAddressEntity none = address(2L, "없는 주소");
+        when(addressRepository.findPendingGeocode(any(PageRequest.class))).thenReturn(List.of(ok, none));
+        when(client.geocode(ok.getAddressText()))
+                .thenReturn(Optional.of(new NaverGeocodingClient.Coordinate(37.5, 127.0)));
+        when(client.geocode(none.getAddressText())).thenReturn(Optional.empty());
+        when(addressRepository.countPendingGeocode()).thenReturn(0L);
+
+        GeocodingService.Result result = service.geocodePending(10);
+
+        assertThat(result).isEqualTo(new GeocodingService.Result(2, 1, 1, 0));
+        assertThat(ok.getGeocodeStatus()).isEqualTo("MATCHED");
+        assertThat(ok.getLatitude()).isEqualByComparingTo("37.5");
+        assertThat(ok.getLongitude()).isEqualByComparingTo("127.0");
+        assertThat(none.getGeocodeStatus()).isEqualTo("FAILED");
+        verify(addressRepository, times(2)).save(any());
+    }
+
+    @Test
+    void geocodePendingAbortsOnApiErrorWithoutMarkingRow() {
+        CompanyAddressEntity row = address(1L, "서울시 중구 세종대로 1");
+        when(addressRepository.findPendingGeocode(any(PageRequest.class))).thenReturn(List.of(row));
+        when(client.geocode(row.getAddressText())).thenThrow(new IllegalStateException("Naver geocode HTTP 429"));
+        when(addressRepository.countPendingGeocode()).thenReturn(1L);
+
+        GeocodingService.Result result = service.geocodePending(10);
+
+        assertThat(result).isEqualTo(new GeocodingService.Result(0, 0, 0, 1));
+        assertThat(row.getGeocodeStatus()).isEqualTo("PENDING");
+        verify(addressRepository, never()).save(any());
+    }
+
+    private CompanyAddressEntity address(Long id, String text) {
+        CompanyAddressEntity e = new CompanyAddressEntity();
+        e.setCompanyId(1L);
+        e.setAddressType("WORKPLACE");
+        e.setAddressText(text);
+        e.setGeocodeStatus("PENDING");
+        e.setIsPrimary(true);
+        return e;
+    }
+}

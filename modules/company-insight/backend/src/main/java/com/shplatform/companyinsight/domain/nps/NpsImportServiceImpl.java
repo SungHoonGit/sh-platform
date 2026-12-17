@@ -1,5 +1,7 @@
 package com.shplatform.companyinsight.domain.nps;
 
+import com.shplatform.companyinsight.infrastructure.address.CompanyAddressEntity;
+import com.shplatform.companyinsight.infrastructure.address.CompanyAddressRepository;
 import com.shplatform.companyinsight.infrastructure.company.CompanyEntity;
 import com.shplatform.companyinsight.infrastructure.company.CompanyRepository;
 import com.shplatform.companyinsight.infrastructure.nps.NpsWorkplaceMonthlyEntity;
@@ -31,10 +33,14 @@ public class NpsImportServiceImpl implements NpsImportService {
 
     private final NpsWorkplaceMonthlyRepository npsRepository;
     private final CompanyRepository companyRepository;
+    private final CompanyAddressRepository addressRepository;
 
-    public NpsImportServiceImpl(NpsWorkplaceMonthlyRepository npsRepository, CompanyRepository companyRepository) {
+    public NpsImportServiceImpl(NpsWorkplaceMonthlyRepository npsRepository,
+                                CompanyRepository companyRepository,
+                                CompanyAddressRepository addressRepository) {
         this.npsRepository = npsRepository;
         this.companyRepository = companyRepository;
+        this.addressRepository = addressRepository;
     }
 
     @Override
@@ -67,11 +73,13 @@ public class NpsImportServiceImpl implements NpsImportService {
                         skipped++; continue;
                     }
                     NpsWorkplaceMonthlyEntity e = new NpsWorkplaceMonthlyEntity();
+                    String addressText = text(get(cols, idx, "사업장주소", "주소", "address"));
+                    String postalCode = digits(get(cols, idx, "우편번호", "zip"));
                     e.setBizNo(bizNo);
                     e.setWorkplaceName(name);
                     e.setWorkplaceNameNorm(norm);
-                    e.setAddressText(text(get(cols, idx, "사업장주소", "주소", "address")));
-                    e.setPostalCode(digits(get(cols, idx, "우편번호", "zip")));
+                    e.setAddressText(addressText);
+                    e.setPostalCode(postalCode);
                     e.setEmployeeCount(toInt(get(cols, idx, "가입자수", "직원수", "employee")));
                     e.setSubscriberCount(toInt(get(cols, idx, "가입자수", "subscriber")));
                     e.setMonthlyCharge(toLong(get(cols, idx, "당월고지금액", "고지금액", "charge")));
@@ -79,8 +87,10 @@ public class NpsImportServiceImpl implements NpsImportService {
                     e.setLostJoinCount(toInt(get(cols, idx, "상실가입자수", "상실")));
                     e.setReferenceYyyymm(ref);
                     e.setSourceFileName(path.getFileName().toString());
-                    e.setCompanyId(resolveCompanyId(bizNo, name));
+                    Long companyId = resolveCompanyId(bizNo, name);
+                    e.setCompanyId(companyId);
                     npsRepository.save(e);
+                    upsertWorkplaceAddress(companyId, addressText, postalCode);
                     inserted++;
                 } catch (Exception ex) {
                     failed++;
@@ -93,6 +103,21 @@ public class NpsImportServiceImpl implements NpsImportService {
         log.info("NPS import done file={} ref={} total={} inserted={} skipped={} failed={}",
                 path.getFileName(), referenceYyyymm, total, inserted, skipped, failed);
         return new ImportResult(total, inserted, skipped, failed);
+    }
+
+    private void upsertWorkplaceAddress(Long companyId, String addressText, String postalCode) {
+        if (companyId == null || addressText == null || addressText.isBlank()) return;
+        String text = addressText.length() > 500 ? addressText.substring(0, 500) : addressText;
+        if (addressRepository.existsByCompanyIdAndAddressTypeAndAddressText(companyId, "WORKPLACE", text)) return;
+        CompanyAddressEntity a = new CompanyAddressEntity();
+        a.setCompanyId(companyId);
+        a.setAddressType("WORKPLACE");
+        a.setAddressText(text);
+        a.setPostalCode(postalCode);
+        a.setGeocodeStatus("PENDING");
+        a.setSourceCode("NPS");
+        a.setIsPrimary(!addressRepository.existsByCompanyId(companyId));
+        addressRepository.save(a);
     }
 
     private Long resolveCompanyId(String bizNo, String name) {
