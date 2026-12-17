@@ -56,4 +56,12 @@ jobs:
             ls -la /home/ubuntu/backups/mysql/$(date +%Y%m%d) 2>/dev/null || true
             echo "===== FILE BACKUP DIR ====="
             ls -la /home/ubuntu/backups/files/ 2>/dev/null
+
+            echo "===== COMPANY-INSIGHT SERVICE ====="
+            sudo systemctl status sh-platform-company-insight --no-pager 2>&1 | head -30
+            sudo journalctl -u sh-platform-company-insight --no-pager -n 250 2>&1 | tail -250
+            echo "===== COMPANY-INSIGHT ENV KEYS ====="
+            grep -aoE "^(DATA_GO_KR_SERVICE_KEY|NPS_API_UDDI|NPS_API_OAS_URL|NAVER_GEOCODING_[A-Z_]+|NAVER_MAP_CLIENT_ID)=" /home/ubuntu/sh-platform/.env 2>/dev/null || true
+            echo "===== COMPANY-INSIGHT TABLES ====="
+            mysql -h 10.0.0.39 -u sh_user -p"${DB_PASS:-sh_pass}" company_insight -e "SHOW TABLES;" 2>&1 | head -30 || true
             echo "===== DIAG DONE ====="
