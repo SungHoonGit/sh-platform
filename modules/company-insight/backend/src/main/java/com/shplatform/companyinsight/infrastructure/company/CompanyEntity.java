@@ -61,4 +61,9 @@ public class CompanyEntity {
     public LocalDate getFoundedDate() { return foundedDate; }
     public Integer getEmployeeCount() { return employeeCount; }
     public String getIndustryName() { return industryName; }
+
+    public void setCompanyKey(String companyKey) { this.companyKey = companyKey; }
+    public void setDisplayName(String displayName) { this.displayName = displayName; }
+    public void setBizNo(String bizNo) { this.bizNo = bizNo; }
+    public void setSourceUpdatedAt(LocalDateTime sourceUpdatedAt) { this.sourceUpdatedAt = sourceUpdatedAt; }
 }
