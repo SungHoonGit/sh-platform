@@ -100,4 +100,45 @@ jobs:
             echo "-- FSC summ --"
             curl -s -o /tmp/fsc.json -w "http=%{http_code}\n" "https://apis.data.go.kr/1160100/service/GetFinaStatInfoService_V2/getSummFinaStat_V2?serviceKey=$dgk&pageNo=1&numOfRows=1&resultType=json&crno=1208800767&bizYear=2024" || true
             head -c 400 /tmp/fsc.json; echo
+
+            echo "===== CI DATA INSPECT ====="
+            ( set -a; . /home/ubuntu/sh-platform/.env 2>/dev/null; set +a; MYSQL_PWD="${DB_PASS:-$DB_PASSWORD}" mysql -h "${DB_HOST:-10.0.0.39}" -u "${DB_USERNAME:-sh_user}" company_insight -e "
+              SELECT COUNT(*) AS companies FROM companies;
+              SELECT COUNT(*) AS with_biz FROM companies WHERE biz_no IS NOT NULL AND biz_no <> '';
+              SELECT COUNT(*) AS with_crno FROM companies WHERE corp_reg_no IS NOT NULL AND corp_reg_no <> '';
+              SELECT source_code, COUNT(*) AS cnt FROM source_snapshots GROUP BY source_code;
+              SELECT COUNT(*) AS ins_rows FROM employment_insurance_status;
+              SELECT id, display_name, biz_no, corp_reg_no FROM companies ORDER BY id LIMIT 5;
+            " 2>&1 ) || true
+            biz1=$( ( set -a; . /home/ubuntu/sh-platform/.env 2>/dev/null; set +a; MYSQL_PWD="${DB_PASS:-$DB_PASSWORD}" mysql -N -s -h "${DB_HOST:-10.0.0.39}" -u "${DB_USERNAME:-sh_user}" company_insight -e "SELECT biz_no FROM companies WHERE biz_no IS NOT NULL AND biz_no<>'' ORDER BY id LIMIT 1;" 2>/dev/null ) )
+            crno1=$( ( set -a; . /home/ubuntu/sh-platform/.env 2>/dev/null; set +a; MYSQL_PWD="${DB_PASS:-$DB_PASSWORD}" mysql -N -s -h "${DB_HOST:-10.0.0.39}" -u "${DB_USERNAME:-sh_user}" company_insight -e "SELECT corp_reg_no FROM companies WHERE corp_reg_no IS NOT NULL AND corp_reg_no<>'' ORDER BY id LIMIT 1;" 2>/dev/null ) )
+            echo "sample biz1=$biz1 crno1=$crno1"
+
+            echo "===== OPENAPI NEW APPLICATIONS SMOKE ====="
+            set -a; . /home/ubuntu/sh-platform/.env 2>/dev/null; set +a
+            dgk="$DATA_GO_KR_SERVICE_KEY"
+            ek=$(python3 -c "import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1],safe=''))" "$dgk")
+            echo "-- FSC corp basic (15043184) by crno --"
+            curl -s -o /tmp/fscbasic.txt -w "http=%{http_code} bytes=%{size_download}\n" "https://apis.data.go.kr/1160100/service/GetCorpBasicInfoService_V2/getCorpOutline_V2?serviceKey=$ek&pageNo=1&numOfRows=3&resultType=json&crno=$crno1" || true
+            head -c 700 /tmp/fscbasic.txt; echo
+            echo "-- FSC corp basic (15043184) by corpNm --"
+            curl -s -o /tmp/fscbasic2.txt -w "http=%{http_code} bytes=%{size_download}\n" "https://apis.data.go.kr/1160100/service/GetCorpBasicInfoService_V2/getCorpOutline_V2?serviceKey=$ek&pageNo=1&numOfRows=3&resultType=json&corpNm=%EC%82%BC%EC%84%B1%EC%A0%84%EC%9E%90" || true
+            head -c 500 /tmp/fscbasic2.txt; echo
+            echo "-- KCOMWEL (15059256) type1 --"
+            curl -s -o /tmp/kc1.xml -w "http=%{http_code} bytes=%{size_download}\n" "https://apis.data.go.kr/B490001/gySjbPstateInfoService/getGySjBoheomBsshItem?serviceKey=$ek&pageNo=1&numOfRows=10&v_saeopjaDrno=$biz1&opaBoheomFg=1" || true
+            head -c 1200 /tmp/kc1.xml; echo
+            echo "-- KCOMWEL (15059256) type2 --"
+            curl -s -o /tmp/kc2.xml -w "http=%{http_code} bytes=%{size_download}\n" "https://apis.data.go.kr/B490001/gySjbPstateInfoService/getGySjBoheomBsshItem?serviceKey=$ek&pageNo=1&numOfRows=10&v_saeopjaDrno=$biz1&opaBoheomFg=2" || true
+            head -c 1200 /tmp/kc2.xml; echo
+            echo "-- OPENDART env keys --"
+            for k in OPENDART_API_KEY OPENDART_KEY DART_API_KEY; do
+              v=$(grep -a "^$k=" /home/ubuntu/sh-platform/.env 2>/dev/null | head -1 | cut -d= -f2-)
+              echo "$k: len=${#v}"
+            done
+            od=$(grep -a "^OPENDART_API_KEY=" /home/ubuntu/sh-platform/.env 2>/dev/null | head -1 | cut -d= -f2-)
+            if [ -n "$od" ]; then
+              echo "-- OPENDART company.json test --"
+              curl -s -o /tmp/dart.json -w "http=%{http_code} bytes=%{size_download}\n" "https://opendart.fss.or.kr/api/company.json?crtfc_key=$od&corp_code=00126380" || true
+              head -c 500 /tmp/dart.json; echo
+            fi
             echo "===== DIAG DONE ====="
