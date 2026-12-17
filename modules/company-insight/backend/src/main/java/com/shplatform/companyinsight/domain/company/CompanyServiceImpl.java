@@ -1,10 +1,22 @@
 package com.shplatform.companyinsight.domain.company;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shplatform.common.exception.BusinessException;
 import com.shplatform.common.exception.ErrorCode;
+import com.shplatform.companyinsight.infrastructure.address.CompanyAddressRepository;
 import com.shplatform.companyinsight.infrastructure.company.CompanyEntity;
 import com.shplatform.companyinsight.infrastructure.company.CompanyRepository;
+import com.shplatform.companyinsight.infrastructure.nps.NpsWorkplaceMonthlyEntity;
+import com.shplatform.companyinsight.infrastructure.nps.NpsWorkplaceMonthlyRepository;
+import com.shplatform.companyinsight.infrastructure.snapshot.SourceSnapshotEntity;
+import com.shplatform.companyinsight.infrastructure.snapshot.SourceSnapshotRepository;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,10 +25,25 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class CompanyServiceImpl implements CompanyService {
 
-    private final CompanyRepository companyRepository;
+    private static final Logger log = LoggerFactory.getLogger(CompanyServiceImpl.class);
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final String SOURCE_NTS = "NTS_BIZ_STATUS";
+    private static final String SOURCE_FSC = "FSC_FINANCE";
+    private static final int TREND_MONTHS = 24;
 
-    public CompanyServiceImpl(CompanyRepository companyRepository) {
+    private final CompanyRepository companyRepository;
+    private final CompanyAddressRepository addressRepository;
+    private final NpsWorkplaceMonthlyRepository npsRepository;
+    private final SourceSnapshotRepository snapshotRepository;
+
+    public CompanyServiceImpl(CompanyRepository companyRepository,
+                              CompanyAddressRepository addressRepository,
+                              NpsWorkplaceMonthlyRepository npsRepository,
+                              SourceSnapshotRepository snapshotRepository) {
         this.companyRepository = companyRepository;
+        this.addressRepository = addressRepository;
+        this.npsRepository = npsRepository;
+        this.snapshotRepository = snapshotRepository;
     }
 
     @Override
@@ -26,7 +53,8 @@ public class CompanyServiceImpl implements CompanyService {
         if (keyword.isEmpty()) {
             return List.of();
         }
-        return companyRepository.findByDisplayNameContainingIgnoreCaseOrderByDisplayNameAsc(keyword, PageRequest.of(0, size))
+        String digits = keyword.replaceAll("[^0-9]", "");
+        return companyRepository.searchCompanies(keyword, digits, PageRequest.of(0, size))
                 .stream()
                 .map(this::toSummary)
                 .toList();
@@ -57,9 +85,104 @@ public class CompanyServiceImpl implements CompanyService {
     }
 
     private CompanyDetail toDetail(CompanyEntity e) {
+        Long id = e.getId();
         return new CompanyDetail(e.getId(), e.getDisplayName(), e.getBizNo(), e.getCorpRegNo(), e.getDartCorpCode(),
                 e.getRepresentativeName(), e.getCompanyStatus(),
                 e.getFoundedDate() == null ? null : e.getFoundedDate().toString(),
-                e.getEmployeeCount(), e.getIndustryName());
+                e.getEmployeeCount(), e.getIndustryName(),
+                addresses(id), employmentTrend(id), businessStatus(id), financial(id));
+    }
+
+    private List<CompanyAddressView> addresses(Long companyId) {
+        return addressRepository.findByCompanyIdOrderByIsPrimaryDescIdAsc(companyId).stream()
+                .map(a -> new CompanyAddressView(a.getAddressType(), a.getAddressText(), a.getPostalCode(),
+                        toDouble(a.getLatitude()), toDouble(a.getLongitude()), Boolean.TRUE.equals(a.getIsPrimary())))
+                .toList();
+    }
+
+    private Double toDouble(java.math.BigDecimal value) {
+        return value == null ? null : value.doubleValue();
+    }
+
+    private List<EmploymentPoint> employmentTrend(Long companyId) {
+        Map<String, EmploymentPoint> byMonth = new LinkedHashMap<>();
+        for (NpsWorkplaceMonthlyEntity m : npsRepository.findTop60ByCompanyIdOrderByReferenceYyyymmDescIdDesc(companyId)) {
+            byMonth.merge(m.getReferenceYyyymm(), new EmploymentPoint(m.getReferenceYyyymm(), m.getEmployeeCount(),
+                    m.getSubscriberCount(), m.getNewJoinCount(), m.getLostJoinCount(), m.getMonthlyCharge()),
+                    CompanyServiceImpl::mergePoint);
+        }
+        return byMonth.values().stream().limit(TREND_MONTHS).toList();
+    }
+
+    private static EmploymentPoint mergePoint(EmploymentPoint a, EmploymentPoint b) {
+        return new EmploymentPoint(a.referenceYyyymm(), sum(a.employeeCount(), b.employeeCount()),
+                sum(a.subscriberCount(), b.subscriberCount()), sum(a.newJoinCount(), b.newJoinCount()),
+                sum(a.lostJoinCount(), b.lostJoinCount()), sum(a.monthlyCharge(), b.monthlyCharge()));
+    }
+
+    private static Integer sum(Integer a, Integer b) {
+        return a == null ? b : b == null ? a : a + b;
+    }
+
+    private static Long sum(Long a, Long b) {
+        return a == null ? b : b == null ? a : a + b;
+    }
+
+    private BusinessStatus businessStatus(Long companyId) {
+        return latestSnapshot(companyId, SOURCE_NTS).map(s -> {
+            JsonNode n = parse(s.getPayloadJson());
+            if (n == null) return null;
+            return new BusinessStatus(
+                    text(n, "b_stt"), text(n, "tax_type"), text(n, "tax_type_cd"),
+                    text(n, "end_dt"), text(n, "tax_type_change_dt"),
+                    s.getCollectedAt() == null ? null : s.getCollectedAt().toString());
+        }).orElse(null);
+    }
+
+    private FinancialInfo financial(Long companyId) {
+        return latestSnapshot(companyId, SOURCE_FSC).map(s -> {
+            JsonNode n = parse(s.getPayloadJson());
+            if (n == null) return null;
+            Map<String, Object> fields = new LinkedHashMap<>();
+            Iterator<Map.Entry<String, JsonNode>> it = n.fields();
+            while (it.hasNext()) {
+                Map.Entry<String, JsonNode> entry = it.next();
+                JsonNode v = entry.getValue();
+                if (v == null || v.isNull()) continue;
+                String value = v.isValueNode() ? v.asText() : v.toString();
+                if (value.isBlank()) continue;
+                fields.put(entry.getKey(), v.isValueNode() ? v.asText() : MAPPER.convertValue(v, Object.class));
+            }
+            String bizYear = parseBizYear(s.getSnapshotKey());
+            String year = text(n, "bizYear");
+            return new FinancialInfo(year.isEmpty() ? bizYear : year, text(n, "fnclDcdNm"), text(n, "basDt"),
+                    s.getCollectedAt() == null ? null : s.getCollectedAt().toString(), fields);
+        }).orElse(null);
+    }
+
+    private String parseBizYear(String snapshotKey) {
+        if (snapshotKey == null) return "";
+        String[] parts = snapshotKey.split("-");
+        return parts.length > 1 ? parts[1] : "";
+    }
+
+    private java.util.Optional<SourceSnapshotEntity> latestSnapshot(Long companyId, String sourceCode) {
+        return snapshotRepository.findByCompanyIdAndSourceCodeOrderByCollectedAtDesc(companyId, sourceCode)
+                .stream().findFirst();
+    }
+
+    private JsonNode parse(String json) {
+        if (json == null || json.isBlank()) return null;
+        try {
+            return MAPPER.readTree(json);
+        } catch (Exception ex) {
+            log.warn("snapshot payload parse failed: {}", ex.toString());
+            return null;
+        }
+    }
+
+    private String text(JsonNode n, String field) {
+        JsonNode v = n.path(field);
+        return v.isMissingNode() || v.isNull() ? "" : v.asText("");
     }
 }

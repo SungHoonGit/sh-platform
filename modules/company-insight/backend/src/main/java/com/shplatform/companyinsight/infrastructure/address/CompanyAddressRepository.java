@@ -11,6 +11,8 @@ public interface CompanyAddressRepository extends JpaRepository<CompanyAddressEn
 
     boolean existsByCompanyId(Long companyId);
 
+    List<CompanyAddressEntity> findByCompanyIdOrderByIsPrimaryDescIdAsc(Long companyId);
+
     /**
      * 아직 좌표가 없고 지오코딩 대기(PENDING/FAILED/NULL) 상태인 주소를 오래된 순으로 조회한다.
      */

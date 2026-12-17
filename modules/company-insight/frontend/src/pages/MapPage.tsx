@@ -105,14 +105,17 @@ export default function MapPage() {
           );
           if (!alive || seq !== requestSeq) return;
           markers.forEach((m) => m.setMap(null));
-          markers = points.map(
-            (p) =>
-              new maps.Marker({
-                position: new maps.LatLng(p.latitude, p.longitude),
-                map,
-                title: p.displayName,
-              }),
-          );
+          markers = points.map((p) => {
+            const marker = new maps.Marker({
+              position: new maps.LatLng(p.latitude, p.longitude),
+              map,
+              title: p.displayName,
+            });
+            maps.Event.addListener(marker, "click", () => {
+              window.location.href = `/company/companies/${p.companyId}`;
+            });
+            return marker;
+          });
           setCount(points.length);
           setStatus("");
         } catch {

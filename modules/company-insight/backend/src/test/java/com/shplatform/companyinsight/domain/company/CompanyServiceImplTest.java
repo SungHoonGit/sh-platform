@@ -2,12 +2,21 @@ package com.shplatform.companyinsight.domain.company;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.shplatform.common.exception.BusinessException;
+import com.shplatform.companyinsight.infrastructure.address.CompanyAddressEntity;
+import com.shplatform.companyinsight.infrastructure.address.CompanyAddressRepository;
+import com.shplatform.companyinsight.infrastructure.company.CompanyEntity;
 import com.shplatform.companyinsight.infrastructure.company.CompanyRepository;
+import com.shplatform.companyinsight.infrastructure.nps.NpsWorkplaceMonthlyEntity;
+import com.shplatform.companyinsight.infrastructure.nps.NpsWorkplaceMonthlyRepository;
+import com.shplatform.companyinsight.infrastructure.snapshot.SourceSnapshotEntity;
+import com.shplatform.companyinsight.infrastructure.snapshot.SourceSnapshotRepository;
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -21,6 +30,15 @@ class CompanyServiceImplTest {
 
     @Mock
     private CompanyRepository companyRepository;
+
+    @Mock
+    private CompanyAddressRepository addressRepository;
+
+    @Mock
+    private NpsWorkplaceMonthlyRepository npsRepository;
+
+    @Mock
+    private SourceSnapshotRepository snapshotRepository;
 
     @InjectMocks
     private CompanyServiceImpl service;
@@ -52,9 +70,73 @@ class CompanyServiceImplTest {
     }
 
     @Test
+    void searchPassesDigitsExtractedFromKeyword() {
+        when(companyRepository.searchCompanies("123-45", "12345", org.springframework.data.domain.PageRequest.of(0, 10)))
+                .thenReturn(List.of());
+
+        assertThat(service.search(" 123-45 ", 10)).isEmpty();
+        verify(companyRepository).searchCompanies("123-45", "12345", org.springframework.data.domain.PageRequest.of(0, 10));
+    }
+
+    @Test
     void getThrowsWhenNotFound() {
         when(companyRepository.findById(9L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.get(9L)).isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void getReturnsAddressesTrendStatusAndFinancial() {
+        CompanyEntity company = mock(CompanyEntity.class);
+        when(company.getId()).thenReturn(1L);
+        when(company.getDisplayName()).thenReturn("테스트회사");
+        when(company.getBizNo()).thenReturn("1234567890");
+        when(companyRepository.findById(1L)).thenReturn(Optional.of(company));
+
+        CompanyAddressEntity address = mock(CompanyAddressEntity.class);
+        when(address.getAddressType()).thenReturn("WORKPLACE");
+        when(address.getAddressText()).thenReturn("서울시 중구 세종대로 1");
+        when(address.getPostalCode()).thenReturn("04524");
+        when(address.getLatitude()).thenReturn(new BigDecimal("37.5"));
+        when(address.getLongitude()).thenReturn(new BigDecimal("127.0"));
+        when(address.getIsPrimary()).thenReturn(true);
+        when(addressRepository.findByCompanyIdOrderByIsPrimaryDescIdAsc(1L)).thenReturn(List.of(address));
+
+        NpsWorkplaceMonthlyEntity may = mock(NpsWorkplaceMonthlyEntity.class);
+        when(may.getReferenceYyyymm()).thenReturn("202610");
+        when(may.getSubscriberCount()).thenReturn(10);
+        NpsWorkplaceMonthlyEntity apr = mock(NpsWorkplaceMonthlyEntity.class);
+        when(apr.getReferenceYyyymm()).thenReturn("202609");
+        when(apr.getSubscriberCount()).thenReturn(8);
+        NpsWorkplaceMonthlyEntity aprSecond = mock(NpsWorkplaceMonthlyEntity.class);
+        when(aprSecond.getReferenceYyyymm()).thenReturn("202609");
+        when(aprSecond.getSubscriberCount()).thenReturn(3);
+        when(npsRepository.findTop60ByCompanyIdOrderByReferenceYyyymmDescIdDesc(1L))
+                .thenReturn(List.of(may, apr, aprSecond));
+
+        SourceSnapshotEntity nts = mock(SourceSnapshotEntity.class);
+        when(nts.getPayloadJson()).thenReturn("{\"b_stt\":\"계속사업자\",\"tax_type\":\"일반과세자\",\"tax_type_cd\":\"01\"}");
+        when(nts.getCollectedAt()).thenReturn(LocalDateTime.of(2026, 12, 1, 9, 0));
+        when(snapshotRepository.findByCompanyIdAndSourceCodeOrderByCollectedAtDesc(1L, "NTS_BIZ_STATUS"))
+                .thenReturn(List.of(nts));
+
+        SourceSnapshotEntity fsc = mock(SourceSnapshotEntity.class);
+        when(fsc.getSnapshotKey()).thenReturn("110111-2025-20250331-A");
+        when(fsc.getPayloadJson()).thenReturn("{\"bizYear\":\"2025\",\"fnclDcdNm\":\"재무상태표\",\"basDt\":\"20250331\",\"enpSaleAmt\":\"1000\"}");
+        when(fsc.getCollectedAt()).thenReturn(LocalDateTime.of(2026, 12, 2, 9, 0));
+        when(snapshotRepository.findByCompanyIdAndSourceCodeOrderByCollectedAtDesc(1L, "FSC_FINANCE"))
+                .thenReturn(List.of(fsc));
+
+        CompanyService.CompanyDetail detail = service.get(1L);
+
+        assertThat(detail.addresses()).containsExactly(
+                new CompanyService.CompanyAddressView("WORKPLACE", "서울시 중구 세종대로 1", "04524", 37.5, 127.0, true));
+        assertThat(detail.employmentTrend()).containsExactly(
+                new CompanyService.EmploymentPoint("202610", null, 10, null, null, null),
+                new CompanyService.EmploymentPoint("202609", null, 11, null, null, null));
+        assertThat(detail.businessStatus().status()).isEqualTo("계속사업자");
+        assertThat(detail.businessStatus().taxType()).isEqualTo("일반과세자");
+        assertThat(detail.financial().bizYear()).isEqualTo("2025");
+        assertThat(detail.financial().fields()).containsEntry("enpSaleAmt", "1000");
     }
 }

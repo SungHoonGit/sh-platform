@@ -71,4 +71,11 @@ public class NpsWorkplaceMonthlyEntity {
     public void setLostJoinCount(Integer lostJoinCount) { this.lostJoinCount = lostJoinCount; }
     public void setReferenceYyyymm(String referenceYyyymm) { this.referenceYyyymm = referenceYyyymm; }
     public void setSourceFileName(String sourceFileName) { this.sourceFileName = sourceFileName; }
+
+    public String getReferenceYyyymm() { return referenceYyyymm; }
+    public Integer getEmployeeCount() { return employeeCount; }
+    public Integer getSubscriberCount() { return subscriberCount; }
+    public Long getMonthlyCharge() { return monthlyCharge; }
+    public Integer getNewJoinCount() { return newJoinCount; }
+    public Integer getLostJoinCount() { return lostJoinCount; }
 }

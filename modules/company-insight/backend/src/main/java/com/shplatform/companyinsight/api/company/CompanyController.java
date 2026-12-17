@@ -24,7 +24,7 @@ public class CompanyController {
     }
 
     @GetMapping
-    @Operation(summary = "Search companies by name")
+    @Operation(summary = "Search companies by name, business number, or address")
     public ResponseEntity<ApiResponse<List<CompanyService.CompanySummary>>> search(
             @RequestParam(name = "q", required = false, defaultValue = "") String q,
             @RequestParam(name = "limit", required = false, defaultValue = "20") int limit) {

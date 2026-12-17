@@ -1,11 +1,12 @@
 package com.shplatform.companyinsight.domain.company;
 
 import java.util.List;
+import java.util.Map;
 
 public interface CompanyService {
 
     /**
-     * 회사명을 기준으로 회사를 검색한다.
+     * 회사명/사업자등록번호/주소를 기준으로 회사를 검색한다.
      *
      * @param q 검색어(부분일치)
      * @param limit 최대 건수
@@ -34,8 +35,26 @@ public interface CompanyService {
     List<CompanyMapPoint> mapPoints(double swLat, double swLng, double neLat, double neLng, int limit);
 
     record CompanySummary(Long id, String displayName, String bizNo, String companyStatus, String industryName) {}
+
     record CompanyMapPoint(Long companyId, String displayName, Double latitude, Double longitude, String addressText) {}
+
+    record CompanyAddressView(String addressType, String addressText, String postalCode,
+                              Double latitude, Double longitude, boolean primary) {}
+
+    record EmploymentPoint(String referenceYyyymm, Integer employeeCount, Integer subscriberCount,
+                           Integer newJoinCount, Integer lostJoinCount, Long monthlyCharge) {}
+
+    record BusinessStatus(String status, String taxType, String taxTypeCd,
+                          String endDate, String taxTypeChangeDate, String checkedAt) {}
+
+    record FinancialInfo(String bizYear, String statementType, String baseDate,
+                         String collectedAt, Map<String, Object> fields) {}
+
     record CompanyDetail(Long id, String displayName, String bizNo, String corpRegNo, String dartCorpCode,
                          String representativeName, String companyStatus, String foundedDate,
-                         Integer employeeCount, String industryName) {}
+                         Integer employeeCount, String industryName,
+                         List<CompanyAddressView> addresses,
+                         List<EmploymentPoint> employmentTrend,
+                         BusinessStatus businessStatus,
+                         FinancialInfo financial) {}
 }

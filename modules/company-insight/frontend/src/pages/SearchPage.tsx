@@ -1,13 +1,25 @@
 import { useEffect, useState } from "react";
 import { apiGet } from "../api/client";
+import { clearRecent, loadRecent, type RecentCompany } from "../recent";
 
 type Company = { id: number; displayName: string; bizNo?: string; companyStatus?: string; industryName?: string };
+
+function formatBizNo(bizNo?: string): string {
+  if (!bizNo) return "";
+  const d = bizNo.replace(/[^0-9]/g, "");
+  return d.length === 10 ? `${d.slice(0, 3)}-${d.slice(3, 5)}-${d.slice(5)}` : bizNo;
+}
 
 export default function SearchPage() {
   const [q, setQ] = useState("");
   const [items, setItems] = useState<Company[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [recent, setRecent] = useState<RecentCompany[]>([]);
+
+  useEffect(() => {
+    setRecent(loadRecent());
+  }, []);
 
   useEffect(() => {
     const keyword = q.trim();
@@ -32,16 +44,23 @@ export default function SearchPage() {
     return () => clearTimeout(handle);
   }, [q]);
 
+  const onClearRecent = () => {
+    clearRecent();
+    setRecent([]);
+  };
+
   return (
     <div className="mx-auto max-w-4xl px-6 py-8">
       <h1 className="text-2xl font-bold text-slate-900">회사 검색</h1>
-      <p className="mt-2 text-sm text-slate-600">회사명으로 회사를 검색합니다. (적재된 데이터가 없으면 결과가 비어 있을 수 있습니다)</p>
+      <p className="mt-2 text-sm text-slate-600">
+        회사명·사업자등록번호·주소로 회사를 검색합니다. (적재된 데이터가 없으면 결과가 비어 있을 수 있습니다)
+      </p>
 
       <div className="mt-6">
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="회사명 검색"
+          placeholder="회사명 · 사업자등록번호 · 주소 검색"
           className="w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm outline-none focus:border-slate-500"
         />
       </div>
@@ -49,19 +68,48 @@ export default function SearchPage() {
       <div className="mt-3 text-sm text-slate-500">{loading ? "검색 중..." : q.trim() ? `${items.length}건` : ""}</div>
       {error ? <div className="mt-3 text-sm text-red-600">{error}</div> : null}
 
-      <ul className="mt-4 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
-        {items.map((c) => (
-          <li key={c.id} className="px-4 py-3">
-            <div className="font-medium">{c.displayName}</div>
-            <div className="mt-1 text-xs text-slate-500">
-              {[c.bizNo, c.industryName, c.companyStatus].filter(Boolean).join(" · ") || "정보 없음"}
-            </div>
-          </li>
-        ))}
-        {!loading && q.trim() && items.length === 0 && !error ? (
-          <li className="px-4 py-6 text-sm text-slate-500">검색 결과가 없습니다.</li>
-        ) : null}
-      </ul>
+      {q.trim() ? (
+        <ul className="mt-4 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
+          {items.map((c) => (
+            <li key={c.id}>
+              <a href={`/company/companies/${c.id}`} className="block px-4 py-3 hover:bg-slate-50">
+                <div className="font-medium text-slate-900">{c.displayName}</div>
+                <div className="mt-1 text-xs text-slate-500">
+                  {[formatBizNo(c.bizNo), c.industryName, c.companyStatus].filter(Boolean).join(" · ") || "정보 없음"}
+                </div>
+              </a>
+            </li>
+          ))}
+          {!loading && items.length === 0 && !error ? (
+            <li className="px-4 py-6 text-sm text-slate-500">검색 결과가 없습니다.</li>
+          ) : null}
+        </ul>
+      ) : (
+        <div className="mt-4">
+          <div className="flex items-baseline justify-between">
+            <h2 className="text-sm font-semibold text-slate-700">최근 본 사업자</h2>
+            {recent.length > 0 ? (
+              <button type="button" onClick={onClearRecent} className="text-xs text-slate-400 hover:text-slate-700">
+                전체 삭제
+              </button>
+            ) : null}
+          </div>
+          {recent.length === 0 ? (
+            <p className="mt-2 text-sm text-slate-400">최근 본 사업자가 없습니다. (이 브라우저에만 저장됩니다)</p>
+          ) : (
+            <ul className="mt-2 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
+              {recent.map((r) => (
+                <li key={r.id}>
+                  <a href={`/company/companies/${r.id}`} className="block px-4 py-3 hover:bg-slate-50">
+                    <div className="font-medium text-slate-900">{r.displayName}</div>
+                    <div className="mt-1 text-xs text-slate-500">{formatBizNo(r.bizNo) || "정보 없음"}</div>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
     </div>
   );
 }

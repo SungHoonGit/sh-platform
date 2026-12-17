@@ -14,6 +14,22 @@ public interface CompanyRepository extends JpaRepository<CompanyEntity, Long> {
     List<CompanyEntity> findByCorpRegNoIsNotNullOrderByIdAsc(Pageable pageable);
 
     /**
+     * 회사명/사업자등록번호/주소를 부분일치로 검색한다.
+     *
+     * @param q 검색어(회사명·주소)
+     * @param digits 검색어에서 추출한 숫자(비어 있으면 사업자번호 조건 무시)
+     */
+    @Query("""
+            SELECT DISTINCT c FROM CompanyEntity c
+            LEFT JOIN CompanyAddressEntity a ON a.companyId = c.id
+            WHERE LOWER(c.displayName) LIKE LOWER(CONCAT('%', :q, '%'))
+               OR (:digits <> '' AND c.bizNo LIKE CONCAT('%', :digits, '%'))
+               OR LOWER(a.addressText) LIKE LOWER(CONCAT('%', :q, '%'))
+            ORDER BY c.displayName ASC
+            """)
+    List<CompanyEntity> searchCompanies(@Param("q") String q, @Param("digits") String digits, Pageable pageable);
+
+    /**
      * 지도 영역(bounding box) 내 좌표가 있는 회사 주소를 조회한다.
      *
      * @return [company_id, display_name, latitude, longitude, address_text]

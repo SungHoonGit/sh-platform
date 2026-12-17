@@ -66,6 +66,7 @@ public class CompanyAddressEntity {
     public Long getCompanyId() { return companyId; }
     public String getAddressType() { return addressType; }
     public String getAddressText() { return addressText; }
+    public String getPostalCode() { return postalCode; }
     public BigDecimal getLatitude() { return latitude; }
     public BigDecimal getLongitude() { return longitude; }
     public String getGeocodeStatus() { return geocodeStatus; }

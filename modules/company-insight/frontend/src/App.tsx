@@ -5,9 +5,11 @@ import { useAuth } from "./hooks/useAuth";
 import { companyMenu } from "./menus";
 import SearchPage from "./pages/SearchPage";
 import MapPage from "./pages/MapPage";
+import DetailPage from "./pages/DetailPage";
 import NpsAdminPage from "./pages/NpsAdminPage";
 
 const BASE_PATH = "/company";
+const DETAIL_RE = /^\/companies\/(\d+)\/?$/;
 
 function currentRoute(): string {
   const p = window.location.pathname;
@@ -27,7 +29,9 @@ function CompanyLayout() {
     return () => window.removeEventListener("popstate", onPop);
   }, []);
 
-  const isActive = (href?: string) => href != null && path === href;
+  const isActive = (href?: string) =>
+    href != null && (path === href || (href === "/" && DETAIL_RE.test(path)));
+  const detailMatch = DETAIL_RE.exec(path);
 
   return (
     <AppShell
@@ -41,7 +45,15 @@ function CompanyLayout() {
       basePath={BASE_PATH}
       mainClassName="flex-1 overflow-auto"
     >
-      {path === "/map" ? <MapPage /> : path === "/admin/nps" ? <NpsAdminPage isAdmin={isAdmin} /> : <SearchPage />}
+      {detailMatch ? (
+        <DetailPage id={Number(detailMatch[1])} />
+      ) : path === "/map" ? (
+        <MapPage />
+      ) : path === "/admin/nps" ? (
+        <NpsAdminPage isAdmin={isAdmin} />
+      ) : (
+        <SearchPage />
+      )}
     </AppShell>
   );
 }
