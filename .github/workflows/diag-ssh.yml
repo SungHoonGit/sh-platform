@@ -142,26 +142,10 @@ jobs:
               head -c 500 /tmp/dart.json; echo
             fi
             echo "-- NPS raw row fields --"
-            uddi=$(python3 -c "
-import json,urllib.request
-d=json.load(urllib.request.urlopen('https://infuser.odcloud.kr/oas/docs?namespace=15083277/v1',timeout=20))
-best=None;bd=''
-for p,v in d.get('paths',{}).items():
-    if '15083277/v1/uddi:' not in p: continue
-    desc=(v.get('get',{}).get('description') or '')
-    if best is None or desc>bd: best, bd = p, desc
-print(best.split('15083277/v1/')[1])
-")
+            uddi=$(python3 -c "import json,urllib.request;d=json.load(urllib.request.urlopen('https://infuser.odcloud.kr/oas/docs?namespace=15083277/v1',timeout=20));c=[(v.get('get',{}).get('description') or '',p) for p,v in d.get('paths',{}).items() if '15083277/v1/uddi:' in p];c.sort();print(c[-1][1].split('15083277/v1/')[1])")
             echo "uddi=$uddi"
             curl -s -o /tmp/nps1.json "https://api.odcloud.kr/api/15083277/v1/$uddi?page=1&perPage=3&returnType=JSON&serviceKey=$ek" || true
-            python3 -c "
-import json
-d=json.load(open('/tmp/nps1.json'))
-print('totalCount', d.get('totalCount'), 'rows', len(d.get('data',[])))
-if d.get('data'):
-    r=d['data'][0]
-    for k,v in r.items(): print('FIELD', k.encode('unicode_escape').decode(), '=', str(v)[:40].encode('unicode_escape').decode())
-" 2>&1 || true
+            python3 -c "import json;d=json.load(open('/tmp/nps1.json'));print('totalCount',d.get('totalCount'),'rows',len(d.get('data',[])));r=(d.get('data') or [{}])[0];[print('FIELD',k.encode('unicode_escape').decode(),'=',str(v)[:30].encode('unicode_escape').decode()) for k,v in r.items()]" 2>&1 || true
 
             echo "-- DB data stats --"
             ( set -a; . /home/ubuntu/sh-platform/.env 2>/dev/null; set +a; MYSQL_PWD="${DB_PASS:-$DB_PASSWORD}" mysql -h "${DB_HOST:-10.0.0.39}" -u "${DB_USERNAME:-sh_user}" company_insight -e "
