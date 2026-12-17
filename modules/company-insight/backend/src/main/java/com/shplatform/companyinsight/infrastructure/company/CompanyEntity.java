@@ -66,6 +66,7 @@ public class CompanyEntity {
     public void setDisplayName(String displayName) { this.displayName = displayName; }
     public void setBizNo(String bizNo) { this.bizNo = bizNo; }
     public void setCorpRegNo(String corpRegNo) { this.corpRegNo = corpRegNo; }
+    public void setDartCorpCode(String dartCorpCode) { this.dartCorpCode = dartCorpCode; }
     public void setCompanyStatus(String companyStatus) { this.companyStatus = companyStatus; }
     public void setSourceUpdatedAt(LocalDateTime sourceUpdatedAt) { this.sourceUpdatedAt = sourceUpdatedAt; }
     public void setRepresentativeName(String representativeName) { this.representativeName = representativeName; }

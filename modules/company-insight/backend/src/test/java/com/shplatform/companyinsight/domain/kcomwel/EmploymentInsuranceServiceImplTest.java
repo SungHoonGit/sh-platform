@@ -42,7 +42,7 @@ class EmploymentInsuranceServiceImplTest {
         CompanyEntity company = mock(CompanyEntity.class);
         when(company.getId()).thenReturn(1L);
         when(company.getBizNo()).thenReturn("1234567890");
-        when(companyRepository.findByBizNoIsNotNullOrderByIdAsc(PageRequest.of(0, 10)))
+        when(companyRepository.findInsuranceCandidates(PageRequest.of(0, 10)))
                 .thenReturn(List.of(company));
         KcomwelInsuranceClient.StatusItem item = new KcomwelInsuranceClient.StatusItem(
                 "1234567890", "1", "테스트사업장", "50", "강원 원주시", "26336", "19950701",
@@ -69,7 +69,7 @@ class EmploymentInsuranceServiceImplTest {
         CompanyEntity company = mock(CompanyEntity.class);
         when(company.getId()).thenReturn(2L);
         when(company.getBizNo()).thenReturn("9999999999");
-        when(companyRepository.findByBizNoIsNotNullOrderByIdAsc(PageRequest.of(0, 10)))
+        when(companyRepository.findInsuranceCandidates(PageRequest.of(0, 10)))
                 .thenReturn(List.of(company));
         when(client.fetch("9999999999", "1")).thenThrow(new IllegalStateException("API error"));
         when(client.fetch("9999999999", "2")).thenThrow(new IllegalStateException("API error"));

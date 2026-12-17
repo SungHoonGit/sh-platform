@@ -13,6 +13,22 @@ public interface CompanyRepository extends JpaRepository<CompanyEntity, Long> {
     List<CompanyEntity> findByBizNoIsNotNullOrderByIdAsc(Pageable pageable);
     List<CompanyEntity> findByCorpRegNoIsNotNullOrderByIdAsc(Pageable pageable);
 
+    /** OpenDART corp_code가 없는 회사를 조회한다. */
+    @Query("""
+            SELECT c FROM CompanyEntity c
+            WHERE c.dartCorpCode IS NULL
+            ORDER BY c.id ASC
+            """)
+    List<CompanyEntity> findOpenDartCandidates(Pageable pageable);
+
+    /** 사업자등록번호가 10자리인 회사를 조회한다(고용/산재보험 조회 대상). */
+    @Query("""
+            SELECT c FROM CompanyEntity c
+            WHERE c.bizNo IS NOT NULL AND LENGTH(TRIM(c.bizNo)) = 10
+            ORDER BY c.id ASC
+            """)
+    List<CompanyEntity> findInsuranceCandidates(Pageable pageable);
+
     /**
      * 기업기본정보(FSC_CORP_BASIC) 스냅샷이 아직 없는 회사를 조회한다.
      */

@@ -26,6 +26,24 @@ public final class OpenApiHttp {
         return send(HttpRequest.newBuilder(URI.create(url)).timeout(timeout).header("Accept", "application/xml").GET().build());
     }
 
+    public static byte[] getBytes(String url, Duration timeout) {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(url)).timeout(timeout).GET().build();
+        try {
+            HttpResponse<byte[]> response = CLIENT.send(request, HttpResponse.BodyHandlers.ofByteArray());
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                throw new IllegalStateException("OpenAPI HTTP " + response.statusCode());
+            }
+            return response.body();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("OpenAPI interrupted");
+        } catch (IllegalStateException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException("OpenAPI call failed: " + e.getClass().getSimpleName());
+        }
+    }
+
     public static String postJson(String url, String jsonBody, Duration timeout) {
         return send(HttpRequest.newBuilder(URI.create(url))
                 .timeout(timeout)

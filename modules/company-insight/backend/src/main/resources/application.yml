@@ -71,6 +71,21 @@ data-go-kr:
   nps-uddi: ${NPS_API_UDDI:}
   nps-oas-url: ${NPS_API_OAS_URL:https://infuser.odcloud.kr/oas/docs?namespace=15083277/v1}
 
+opendart:
+  base-url: ${OPENDART_BASE_URL:https://opendart.fss.or.kr}
+  api-key: ${OPENDART_API_KEY:}
+
+company-insight:
+  sync:
+    enabled: ${COMPANY_INSIGHT_SYNC_ENABLED:true}
+    cron: ${COMPANY_INSIGHT_SYNC_CRON:0 0 3 * * *}
+    opendart-limit: ${COMPANY_INSIGHT_OPENDART_LIMIT:200}
+    profile-limit: ${COMPANY_INSIGHT_PROFILE_LIMIT:100}
+    nts-limit: ${COMPANY_INSIGHT_NTS_LIMIT:2000}
+    employment-insurance-limit: ${COMPANY_INSIGHT_EMPLOYMENT_LIMIT:200}
+    finance-limit: ${COMPANY_INSIGHT_FINANCE_LIMIT:100}
+    geocode-limit: ${COMPANY_INSIGHT_GEOCODE_LIMIT:200}
+
 logging:
   file:
     path: ${LOG_PATH:logs}

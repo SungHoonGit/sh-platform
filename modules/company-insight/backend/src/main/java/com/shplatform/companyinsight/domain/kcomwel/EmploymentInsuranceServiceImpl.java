@@ -33,7 +33,7 @@ public class EmploymentInsuranceServiceImpl implements EmploymentInsuranceServic
     @Override
     public SyncResult sync(int limit) {
         int size = Math.max(1, Math.min(limit, 200));
-        List<CompanyEntity> companies = companyRepository.findByBizNoIsNotNullOrderByIdAsc(PageRequest.of(0, size));
+        List<CompanyEntity> companies = companyRepository.findInsuranceCandidates(PageRequest.of(0, size));
         int rows = 0;
         int unmatched = 0;
         int failed = 0;

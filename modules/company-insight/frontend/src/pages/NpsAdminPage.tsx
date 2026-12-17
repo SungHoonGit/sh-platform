@@ -255,6 +255,20 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
       </section>
 
       <SyncSection
+        title="기업정보 보강 (OpenDART)"
+        description="회사명으로 OpenDART corp_code를 찾아 사업자등록번호(10자리)·법인등록번호·대표자·설립일·DART 코드를 보강합니다. 금융위원회/고용·산재보험 동기화 전에 먼저 실행하세요. (최대 500건)"
+        endpoint="/admin/opendart/sync"
+        defaultLimit={100}
+        keys={[
+          ["requested", "대상"],
+          ["matched", "매칭"],
+          ["updated", "보강"],
+          ["unmatched", "미매칭"],
+          ["failed", "실패"],
+        ]}
+      />
+
+      <SyncSection
         title="기업기본정보 동기화 (금융위원회)"
         description="금융위원회 기업개요 조회로 대표자·설립일·법인등록번호·업종·종업원 수를 보강합니다. 스냅샷이 없는 회사만 대상으로 합니다. (최대 200건)"
         endpoint="/admin/profiles/sync"
