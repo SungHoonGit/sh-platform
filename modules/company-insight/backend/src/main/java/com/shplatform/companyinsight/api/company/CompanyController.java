@@ -24,11 +24,21 @@ public class CompanyController {
     }
 
     @GetMapping
-    @Operation(summary = "Search companies by name, business number, or address")
+    @Operation(summary = "Search companies by name, business number, address, or industry")
     public ResponseEntity<ApiResponse<List<CompanyService.CompanySummary>>> search(
             @RequestParam(name = "q", required = false, defaultValue = "") String q,
+            @RequestParam(name = "type", required = false, defaultValue = "ALL") String type,
             @RequestParam(name = "limit", required = false, defaultValue = "20") int limit) {
-        return ResponseEntity.ok(ApiResponse.success(companyService.search(q, limit)));
+        return ResponseEntity.ok(ApiResponse.success(companyService.search(q, type, limit)));
+    }
+
+    @GetMapping("/map/search")
+    @Operation(summary = "Search companies with coordinates for map markers")
+    public ResponseEntity<ApiResponse<List<CompanyService.CompanyMapPoint>>> searchMap(
+            @RequestParam(name = "q") String q,
+            @RequestParam(name = "type", required = false, defaultValue = "ALL") String type,
+            @RequestParam(name = "limit", required = false, defaultValue = "200") int limit) {
+        return ResponseEntity.ok(ApiResponse.success(companyService.searchMapPoints(q, type, limit)));
     }
 
     @GetMapping("/map")

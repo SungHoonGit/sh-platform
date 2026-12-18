@@ -3,6 +3,15 @@ import { apiGet } from "../api/client";
 import { clearRecent, loadRecent, type RecentCompany } from "../recent";
 
 type Company = { id: number; displayName: string; bizNo?: string; companyStatus?: string; industryName?: string };
+type SearchType = "ALL" | "NAME" | "BIZ_NO" | "ADDRESS" | "INDUSTRY";
+
+const SEARCH_TYPES: { value: SearchType; label: string }[] = [
+  { value: "ALL", label: "전체" },
+  { value: "NAME", label: "회사명" },
+  { value: "BIZ_NO", label: "사업자번호" },
+  { value: "ADDRESS", label: "주소" },
+  { value: "INDUSTRY", label: "업종" },
+];
 
 function formatBizNo(bizNo?: string): string {
   if (!bizNo) return "";
@@ -12,6 +21,7 @@ function formatBizNo(bizNo?: string): string {
 
 export default function SearchPage() {
   const [q, setQ] = useState("");
+  const [type, setType] = useState<SearchType>("ALL");
   const [items, setItems] = useState<Company[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -32,7 +42,9 @@ export default function SearchPage() {
       setLoading(true);
       setError("");
       try {
-        const data = await apiGet<Company[]>(`/companies?q=${encodeURIComponent(keyword)}&limit=20`);
+        const data = await apiGet<Company[]>(
+          `/companies?q=${encodeURIComponent(keyword)}&type=${type}&limit=20`,
+        );
         setItems(Array.isArray(data) ? data : []);
       } catch {
         setError("검색에 실패했습니다. 로그인 상태를 확인해 주세요.");
@@ -42,7 +54,7 @@ export default function SearchPage() {
       }
     }, 250);
     return () => clearTimeout(handle);
-  }, [q]);
+  }, [q, type]);
 
   const onClearRecent = () => {
     clearRecent();
@@ -60,12 +72,39 @@ export default function SearchPage() {
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="회사명 · 사업자등록번호 · 주소 검색"
+          placeholder="회사명 · 사업자등록번호 · 주소 · 업종 검색"
           className="w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm outline-none focus:border-slate-500"
         />
       </div>
 
-      <div className="mt-3 text-sm text-slate-500">{loading ? "검색 중..." : q.trim() ? `${items.length}건` : ""}</div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {SEARCH_TYPES.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            onClick={() => setType(option.value)}
+            className={`rounded-full border px-3 py-1 text-xs ${
+              type === option.value
+                ? "border-slate-900 bg-slate-900 text-white"
+                : "border-slate-300 bg-white text-slate-600 hover:border-slate-500"
+            }`}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="mt-3 flex items-center justify-between text-sm text-slate-500">
+        <span>{loading ? "검색 중..." : q.trim() ? `${items.length}건` : ""}</span>
+        {q.trim() ? (
+          <a
+            href={`/company/map?q=${encodeURIComponent(q.trim())}&type=${type}`}
+            className="text-xs font-medium text-slate-700 underline-offset-2 hover:underline"
+          >
+            지도에서 보기
+          </a>
+        ) : null}
+      </div>
       {error ? <div className="mt-3 text-sm text-red-600">{error}</div> : null}
 
       {q.trim() ? (

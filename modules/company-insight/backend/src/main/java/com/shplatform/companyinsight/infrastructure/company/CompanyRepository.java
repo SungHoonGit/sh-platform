@@ -43,20 +43,57 @@ public interface CompanyRepository extends JpaRepository<CompanyEntity, Long> {
     List<CompanyEntity> findProfileCandidates(Pageable pageable);
 
     /**
-     * 회사명/사업자등록번호/주소를 부분일치로 검색한다.
+     * 검색 유형에 따라 회사명/사업자등록번호/주소/업종을 부분일치로 검색한다.
      *
-     * @param q 검색어(회사명·주소)
+     * @param q 검색어(회사명·주소·업종)
      * @param digits 검색어에서 추출한 숫자(비어 있으면 사업자번호 조건 무시)
+     * @param type 검색 유형(ALL/NAME/BIZ_NO/ADDRESS/INDUSTRY)
      */
     @Query("""
             SELECT DISTINCT c FROM CompanyEntity c
             LEFT JOIN CompanyAddressEntity a ON a.companyId = c.id
-            WHERE LOWER(c.displayName) LIKE LOWER(CONCAT('%', :q, '%'))
-               OR (:digits <> '' AND c.bizNo LIKE CONCAT('%', :digits, '%'))
-               OR LOWER(a.addressText) LIKE LOWER(CONCAT('%', :q, '%'))
+            WHERE (:type = 'ALL' AND (
+                       LOWER(c.displayName) LIKE LOWER(CONCAT('%', :q, '%'))
+                       OR (:digits <> '' AND c.bizNo LIKE CONCAT('%', :digits, '%'))
+                       OR LOWER(a.addressText) LIKE LOWER(CONCAT('%', :q, '%'))
+                       OR LOWER(c.industryName) LIKE LOWER(CONCAT('%', :q, '%'))
+                   ))
+               OR (:type = 'NAME' AND LOWER(c.displayName) LIKE LOWER(CONCAT('%', :q, '%')))
+               OR (:type = 'BIZ_NO' AND :digits <> '' AND c.bizNo LIKE CONCAT('%', :digits, '%'))
+               OR (:type = 'ADDRESS' AND LOWER(a.addressText) LIKE LOWER(CONCAT('%', :q, '%')))
+               OR (:type = 'INDUSTRY' AND LOWER(c.industryName) LIKE LOWER(CONCAT('%', :q, '%')))
             ORDER BY c.displayName ASC
             """)
-    List<CompanyEntity> searchCompanies(@Param("q") String q, @Param("digits") String digits, Pageable pageable);
+    List<CompanyEntity> searchCompanies(@Param("q") String q, @Param("digits") String digits,
+            @Param("type") String type, Pageable pageable);
+
+    /**
+     * 검색어·유형으로 좌표가 있는 회사를 조회한다(지도 마커용).
+     *
+     * @return [company_id, display_name, latitude, longitude, address_text]
+     */
+    @Query(value = """
+            SELECT c.id, c.display_name, a.latitude, a.longitude, a.address_text
+            FROM company_addresses a
+            JOIN companies c ON c.id = a.company_id
+            WHERE a.latitude IS NOT NULL AND a.longitude IS NOT NULL
+              AND (
+                  (:type = 'ALL' AND (
+                      LOWER(c.display_name) LIKE LOWER(CONCAT('%', :q, '%'))
+                      OR (:digits <> '' AND c.biz_no LIKE CONCAT('%', :digits, '%'))
+                      OR LOWER(a.address_text) LIKE LOWER(CONCAT('%', :q, '%'))
+                      OR LOWER(c.industry_name) LIKE LOWER(CONCAT('%', :q, '%'))
+                  ))
+                  OR (:type = 'NAME' AND LOWER(c.display_name) LIKE LOWER(CONCAT('%', :q, '%')))
+                  OR (:type = 'BIZ_NO' AND :digits <> '' AND c.biz_no LIKE CONCAT('%', :digits, '%'))
+                  OR (:type = 'ADDRESS' AND LOWER(a.address_text) LIKE LOWER(CONCAT('%', :q, '%')))
+                  OR (:type = 'INDUSTRY' AND LOWER(c.industry_name) LIKE LOWER(CONCAT('%', :q, '%')))
+              )
+            ORDER BY a.is_primary DESC, c.display_name ASC
+            LIMIT :limit
+            """, nativeQuery = true)
+    List<Object[]> searchMapPoints(@Param("q") String q, @Param("digits") String digits,
+            @Param("type") String type, @Param("limit") int limit);
 
     /**
      * 지도 영역(bounding box) 내 좌표가 있는 회사 주소를 조회한다.

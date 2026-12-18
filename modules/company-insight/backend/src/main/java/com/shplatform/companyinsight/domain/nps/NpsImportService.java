@@ -19,5 +19,14 @@ public interface NpsImportService {
      */
     ImportResult importApi(int maxRows);
 
+    /**
+     * 회사별 사업자등록번호 필터로 월별 이력(최근 N개월)을 조회해 적재한다(멱등).
+     *
+     * @param months 조회할 월 수(1~36)
+     * @param companyLimit 1회 처리할 회사 수(1~200)
+     * @return 적재 결과 요약
+     */
+    ImportResult importHistory(int months, int companyLimit);
+
     record ImportResult(int total, int inserted, int skipped, int failed) {}
 }

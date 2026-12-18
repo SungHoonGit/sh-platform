@@ -76,11 +76,35 @@ class CompanyServiceImplTest {
 
     @Test
     void searchPassesDigitsExtractedFromKeyword() {
-        when(companyRepository.searchCompanies("123-45", "12345", org.springframework.data.domain.PageRequest.of(0, 10)))
-                .thenReturn(List.of());
+        when(companyRepository.searchCompanies("123-45", "12345", "ALL",
+                org.springframework.data.domain.PageRequest.of(0, 10))).thenReturn(List.of());
 
         assertThat(service.search(" 123-45 ", 10)).isEmpty();
-        verify(companyRepository).searchCompanies("123-45", "12345", org.springframework.data.domain.PageRequest.of(0, 10));
+        verify(companyRepository).searchCompanies("123-45", "12345", "ALL",
+                org.springframework.data.domain.PageRequest.of(0, 10));
+    }
+
+    @Test
+    void searchNormalizesUnknownTypeToAll() {
+        when(companyRepository.searchCompanies("삼성", "", "ALL",
+                org.springframework.data.domain.PageRequest.of(0, 10))).thenReturn(List.of());
+
+        assertThat(service.search("삼성", "unknown", 10)).isEmpty();
+        verify(companyRepository).searchCompanies("삼성", "", "ALL",
+                org.springframework.data.domain.PageRequest.of(0, 10));
+    }
+
+    @Test
+    void searchMapPointsClampsLimitAndMapsRows() {
+        when(companyRepository.searchMapPoints("삼성", "", "NAME", 500))
+                .thenReturn(List.<Object[]>of(new Object[] {
+                        1L, "삼성전자", new BigDecimal("37.5"), new BigDecimal("127.0"), "경기 수원시"
+                }));
+
+        List<CompanyService.CompanyMapPoint> points = service.searchMapPoints("삼성", "name", 1000);
+
+        assertThat(points).containsExactly(
+                new CompanyService.CompanyMapPoint(1L, "삼성전자", 37.5, 127.0, "경기 수원시"));
     }
 
     @Test

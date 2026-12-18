@@ -3,6 +3,8 @@ package com.shplatform.companyinsight.domain.nps;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -49,7 +51,10 @@ class NpsImportServiceImplTest {
         when(npsRepository.existsByBizNoAndReferenceYyyymmAndWorkplaceNameNorm(anyString(), anyString(), anyString()))
                 .thenReturn(false);
         when(companyRepository.findFirstByBizNo(anyString())).thenReturn(Optional.empty());
-        when(companyRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(npsRepository.findFirstByBizNoOrderByIdAsc(anyString())).thenReturn(Optional.empty());
+        CompanyEntity savedCompany = mock(CompanyEntity.class);
+        when(savedCompany.getId()).thenReturn(1L);
+        when(companyRepository.save(any(CompanyEntity.class))).thenReturn(savedCompany);
         when(addressRepository.existsByCompanyIdAndAddressTypeAndAddressText(any(), anyString(), anyString()))
                 .thenReturn(false);
         when(addressRepository.existsByCompanyId(any())).thenReturn(false);
@@ -60,5 +65,28 @@ class NpsImportServiceImplTest {
         verify(npsRepository, times(2)).save(any());
         verify(addressRepository, times(2)).save(any());
         verify(companyRepository, times(2)).save(any(CompanyEntity.class));
+    }
+
+    @Test
+    void importHistorySavesRowsForExistingCompanyWithoutCreatingCompany() {
+        when(apiClient.resolveUddiHistory(12)).thenReturn(List.of(
+                new NpsApiClient.UddiMonth("uddi:test", "2026-10", "202610")));
+        when(npsRepository.findHistoryCandidates(12, 100)).thenReturn(List.<Object[]>of(
+                new Object[] {7L, "1208800767", 1L}));
+        when(apiClient.fetchByBizNo("uddi:test", "1208800767")).thenReturn(List.of(
+                new NpsApiClient.NpsRow("1208800767", "테스트상사", "서울시 중구 세종대로 1", "04524",
+                        10, 100000L, 1, 1, "202610", "uddi:test")));
+        when(npsRepository.existsByBizNoAndReferenceYyyymmAndWorkplaceNameNorm(anyString(), anyString(), anyString()))
+                .thenReturn(false);
+        when(addressRepository.existsByCompanyIdAndAddressTypeAndAddressText(7L, "WORKPLACE", "서울시 중구 세종대로 1"))
+                .thenReturn(false);
+        when(addressRepository.existsByCompanyId(7L)).thenReturn(false);
+
+        NpsImportService.ImportResult result = service.importHistory(12, 100);
+
+        assertThat(result).isEqualTo(new NpsImportService.ImportResult(1, 1, 0, 0));
+        verify(npsRepository).save(any());
+        verify(addressRepository).save(any());
+        verify(companyRepository, never()).save(any());
     }
 }

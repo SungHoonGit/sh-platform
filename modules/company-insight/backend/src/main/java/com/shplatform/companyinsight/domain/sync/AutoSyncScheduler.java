@@ -4,6 +4,7 @@ import com.shplatform.companyinsight.domain.profile.CompanyProfileService;
 import com.shplatform.companyinsight.domain.fsc.FinanceService;
 import com.shplatform.companyinsight.domain.geocode.GeocodingService;
 import com.shplatform.companyinsight.domain.kcomwel.EmploymentInsuranceService;
+import com.shplatform.companyinsight.domain.nps.NpsImportService;
 import com.shplatform.companyinsight.domain.nts.NtsStatusService;
 import com.shplatform.companyinsight.domain.opendart.OpenDartProfileService;
 import java.time.Year;
@@ -27,12 +28,15 @@ public class AutoSyncScheduler {
     private final EmploymentInsuranceService employmentInsuranceService;
     private final FinanceService financeService;
     private final GeocodingService geocodingService;
+    private final NpsImportService npsImportService;
     private final int openDartLimit;
     private final int profileLimit;
     private final int ntsLimit;
     private final int employmentLimit;
     private final int financeLimit;
     private final int geocodeLimit;
+    private final int npsHistoryMonths;
+    private final int npsHistoryLimit;
 
     public AutoSyncScheduler(
             OpenDartProfileService openDartProfileService,
@@ -41,24 +45,30 @@ public class AutoSyncScheduler {
             EmploymentInsuranceService employmentInsuranceService,
             FinanceService financeService,
             GeocodingService geocodingService,
+            NpsImportService npsImportService,
             @Value("${company-insight.sync.opendart-limit:200}") int openDartLimit,
             @Value("${company-insight.sync.profile-limit:100}") int profileLimit,
             @Value("${company-insight.sync.nts-limit:2000}") int ntsLimit,
             @Value("${company-insight.sync.employment-insurance-limit:200}") int employmentLimit,
             @Value("${company-insight.sync.finance-limit:100}") int financeLimit,
-            @Value("${company-insight.sync.geocode-limit:200}") int geocodeLimit) {
+            @Value("${company-insight.sync.geocode-limit:200}") int geocodeLimit,
+            @Value("${company-insight.sync.nps-history-months:12}") int npsHistoryMonths,
+            @Value("${company-insight.sync.nps-history-limit:100}") int npsHistoryLimit) {
         this.openDartProfileService = openDartProfileService;
         this.companyProfileService = companyProfileService;
         this.ntsStatusService = ntsStatusService;
         this.employmentInsuranceService = employmentInsuranceService;
         this.financeService = financeService;
         this.geocodingService = geocodingService;
+        this.npsImportService = npsImportService;
         this.openDartLimit = openDartLimit;
         this.profileLimit = profileLimit;
         this.ntsLimit = ntsLimit;
         this.employmentLimit = employmentLimit;
         this.financeLimit = financeLimit;
         this.geocodeLimit = geocodeLimit;
+        this.npsHistoryMonths = npsHistoryMonths;
+        this.npsHistoryLimit = npsHistoryLimit;
     }
 
     @Scheduled(cron = "${company-insight.sync.cron:0 0 3 * * *}", zone = "Asia/Seoul")
@@ -83,6 +93,9 @@ public class AutoSyncScheduler {
         });
         run("geocode", () -> {
             if (geocodeLimit > 0) geocodingService.geocodePending(geocodeLimit);
+        });
+        run("nps-history", () -> {
+            if (npsHistoryLimit > 0) npsImportService.importHistory(npsHistoryMonths, npsHistoryLimit);
         });
         log.info("auto sync done");
     }

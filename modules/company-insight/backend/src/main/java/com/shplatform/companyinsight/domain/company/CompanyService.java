@@ -12,7 +12,19 @@ public interface CompanyService {
      * @param limit 최대 건수
      * @return 회사 요약 목록
      */
-    List<CompanySummary> search(String q, int limit);
+    default List<CompanySummary> search(String q, int limit) {
+        return search(q, "ALL", limit);
+    }
+
+    /**
+     * 검색 유형(ALL/NAME/BIZ_NO/ADDRESS/INDUSTRY)에 따라 회사를 검색한다.
+     *
+     * @param q 검색어(부분일치)
+     * @param type 검색 유형
+     * @param limit 최대 건수
+     * @return 회사 검색 결과
+     */
+    List<CompanySummary> search(String q, String type, int limit);
 
     /**
      * 회사 상세를 조회한다.
@@ -33,6 +45,16 @@ public interface CompanyService {
      * @return 지도 포인트 목록
      */
     List<CompanyMapPoint> mapPoints(double swLat, double swLng, double neLat, double neLng, int limit);
+
+    /**
+     * 검색어·유형으로 좌표가 있는 회사를 검색한다(지도 마커용).
+     *
+     * @param q 검색어(부분일치)
+     * @param type 검색 유형
+     * @param limit 최대 건수
+     * @return 좌표가 있는 회사 목록
+     */
+    List<CompanyMapPoint> searchMapPoints(String q, String type, int limit);
 
     record CompanySummary(Long id, String displayName, String bizNo, String companyStatus, String industryName) {}
 

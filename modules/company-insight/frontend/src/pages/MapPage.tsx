@@ -1,7 +1,18 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { apiGet } from "../api/client";
 
 type MapPoint = { companyId: number; displayName: string; latitude: number; longitude: number; addressText?: string };
+type SearchType = "ALL" | "NAME" | "BIZ_NO" | "ADDRESS" | "INDUSTRY";
+
+const SEARCH_TYPES: { value: SearchType; label: string }[] = [
+  { value: "ALL", label: "전체" },
+  { value: "NAME", label: "회사명" },
+  { value: "BIZ_NO", label: "사업자번호" },
+  { value: "ADDRESS", label: "주소" },
+  { value: "INDUSTRY", label: "업종" },
+];
+
+const SEARCH_TYPE_VALUES = SEARCH_TYPES.map((option) => option.value);
 
 interface NaverLatLng {
   lat(): number;
@@ -13,6 +24,8 @@ interface NaverBounds {
 }
 interface NaverMapInstance {
   getBounds(): NaverBounds;
+  setCenter(position: unknown): void;
+  setZoom(level: number): void;
 }
 interface NaverMarker {
   setMap(map: unknown | null): void;
@@ -30,6 +43,15 @@ declare global {
   interface Window {
     naver?: NaverMapsApi;
   }
+}
+
+type AppliedSearch = { q: string; type: SearchType };
+
+function readSearch(): AppliedSearch {
+  const params = new URLSearchParams(window.location.search);
+  const raw = (params.get("type") ?? "ALL").toUpperCase();
+  const type = SEARCH_TYPE_VALUES.includes(raw as SearchType) ? (raw as SearchType) : "ALL";
+  return { q: (params.get("q") ?? "").trim(), type };
 }
 
 let sdkPromise: Promise<NaverMapsApi> | null = null;
@@ -51,10 +73,23 @@ function loadNaverMaps(clientId: string): Promise<NaverMapsApi> {
 
 export default function MapPage() {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<NaverMapInstance | null>(null);
+  const mapsRef = useRef<NaverMapsApi["maps"] | null>(null);
+  const markersRef = useRef<NaverMarker[]>([]);
+  const appliedRef = useRef<AppliedSearch>(readSearch());
+
   const [clientId, setClientId] = useState("");
   const [configLoading, setConfigLoading] = useState(true);
+  const [mapReady, setMapReady] = useState(false);
   const [status, setStatus] = useState("");
-  const [count, setCount] = useState(0);
+  const [points, setPoints] = useState<MapPoint[]>([]);
+  const [applied, setApplied] = useState<AppliedSearch>(() => readSearch());
+  const [q, setQ] = useState(applied.q);
+  const [type, setType] = useState<SearchType>(applied.type);
+
+  useEffect(() => {
+    appliedRef.current = applied;
+  }, [applied]);
 
   useEffect(() => {
     let alive = true;
@@ -73,11 +108,66 @@ export default function MapPage() {
     };
   }, []);
 
+  const renderPoints = useCallback((next: MapPoint[], focusFirst: boolean) => {
+    const maps = mapsRef.current;
+    const map = mapRef.current;
+    if (!maps || !map) return;
+
+    markersRef.current.forEach((marker) => marker.setMap(null));
+    markersRef.current = next.map((point) => {
+      const marker = new maps.Marker({
+        position: new maps.LatLng(point.latitude, point.longitude),
+        map,
+        title: point.displayName,
+      });
+      maps.Event.addListener(marker, "click", () => {
+        window.location.href = `/company/companies/${point.companyId}`;
+      });
+      return marker;
+    });
+
+    setPoints(next);
+    if (focusFirst && next[0]) {
+      map.setCenter(new maps.LatLng(next[0].latitude, next[0].longitude));
+      map.setZoom(14);
+    }
+  }, []);
+
+  const loadViewport = useCallback(async () => {
+    const map = mapRef.current;
+    if (!map) return;
+    const bounds = map.getBounds();
+    const sw = bounds.getMin();
+    const ne = bounds.getMax();
+    try {
+      const data = await apiGet<MapPoint[]>(
+        `/companies/map?swLat=${sw.lat()}&swLng=${sw.lng()}&neLat=${ne.lat()}&neLng=${ne.lng()}&limit=200`,
+      );
+      renderPoints(Array.isArray(data) ? data : [], false);
+      setStatus("");
+    } catch {
+      setStatus("지도 데이터를 불러오지 못했습니다.");
+    }
+  }, [renderPoints]);
+
+  const loadSearch = useCallback(
+    async (keyword: string, searchType: SearchType) => {
+      try {
+        const data = await apiGet<MapPoint[]>(
+          `/companies/map/search?q=${encodeURIComponent(keyword)}&type=${searchType}&limit=200`,
+        );
+        renderPoints(Array.isArray(data) ? data : [], true);
+        setStatus("");
+      } catch {
+        setStatus("검색 결과를 불러오지 못했습니다.");
+      }
+    },
+    [renderPoints],
+  );
+
   useEffect(() => {
     if (configLoading || !clientId || !containerRef.current) return;
     let alive = true;
-    let requestSeq = 0;
-    let markers: NaverMarker[] = [];
 
     (async () => {
       try {
@@ -87,71 +177,154 @@ export default function MapPage() {
         return;
       }
       if (!alive || !containerRef.current || !window.naver) return;
+
       const { maps } = window.naver;
       const map = new maps.Map(containerRef.current, {
         center: new maps.LatLng(37.5665, 126.978),
         zoom: 7,
         minZoom: 5,
       });
-
-      const loadPoints = async () => {
-        const seq = ++requestSeq;
-        const bounds = map.getBounds();
-        const sw = bounds.getMin();
-        const ne = bounds.getMax();
-        try {
-          const points = await apiGet<MapPoint[]>(
-            `/companies/map?swLat=${sw.lat()}&swLng=${sw.lng()}&neLat=${ne.lat()}&neLng=${ne.lng()}&limit=200`,
-          );
-          if (!alive || seq !== requestSeq) return;
-          markers.forEach((m) => m.setMap(null));
-          markers = points.map((p) => {
-            const marker = new maps.Marker({
-              position: new maps.LatLng(p.latitude, p.longitude),
-              map,
-              title: p.displayName,
-            });
-            maps.Event.addListener(marker, "click", () => {
-              window.location.href = `/company/companies/${p.companyId}`;
-            });
-            return marker;
-          });
-          setCount(points.length);
-          setStatus("");
-        } catch {
-          if (alive && seq === requestSeq) setStatus("지도 데이터를 불러오지 못했습니다.");
-        }
-      };
+      mapRef.current = map;
+      mapsRef.current = maps;
+      setMapReady(true);
 
       maps.Event.addListener(map, "idle", () => {
-        void loadPoints();
+        if (!appliedRef.current.q) void loadViewport();
       });
-      void loadPoints();
     })();
 
     return () => {
       alive = false;
-      markers.forEach((m) => m.setMap(null));
-      markers = [];
+      markersRef.current.forEach((marker) => marker.setMap(null));
+      markersRef.current = [];
+      mapRef.current = null;
+      mapsRef.current = null;
+      setMapReady(false);
     };
-  }, [clientId, configLoading]);
+  }, [clientId, configLoading, loadViewport]);
+
+  useEffect(() => {
+    if (!mapReady) return;
+    if (applied.q) {
+      void loadSearch(applied.q, applied.type);
+    } else {
+      void loadViewport();
+    }
+  }, [mapReady, applied, loadSearch, loadViewport]);
+
+  const onSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    const keyword = q.trim();
+    const next: AppliedSearch = { q: keyword, type };
+    setApplied(next);
+    const params = new URLSearchParams();
+    if (keyword) {
+      params.set("q", keyword);
+      params.set("type", type);
+    }
+    const suffix = params.toString();
+    window.history.replaceState(null, "", `/company/map${suffix ? `?${suffix}` : ""}`);
+  };
+
+  const onClear = () => {
+    setQ("");
+    setApplied({ q: "", type });
+    window.history.replaceState(null, "", "/company/map");
+  };
+
+  const focusPoint = (point: MapPoint) => {
+    const maps = mapsRef.current;
+    const map = mapRef.current;
+    if (!maps || !map) return;
+    map.setCenter(new maps.LatLng(point.latitude, point.longitude));
+    map.setZoom(15);
+  };
 
   return (
     <div className="mx-auto max-w-6xl px-6 py-8">
       <div className="flex items-baseline justify-between">
         <h1 className="text-2xl font-bold text-slate-900">지도</h1>
-        <span className="text-sm text-slate-500">{clientId ? `${count}개 표시` : ""}</span>
+        <span className="text-sm text-slate-500">{clientId ? `${points.length}개 표시` : ""}</span>
       </div>
       <p className="mt-2 text-sm text-slate-600">
-        현재 지도 영역에 좌표가 있는 회사를 표시합니다. (주소 지오코딩/적재 후 마커가 표시됩니다)
+        회사명·사업자번호·주소·업종으로 검색하거나 현재 지도 영역의 회사를 확인할 수 있습니다. (주소 지오코딩/적재 후
+        마커가 표시됩니다)
       </p>
-      {status ? <div className="mt-3 text-sm text-red-600">{status}</div> : null}
-      {!configLoading && !clientId && !status ? (
-        <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-          NAVER_MAP_CLIENT_ID가 설정되지 않아 지도를 표시할 수 없습니다.
+
+      <div className="mt-4 flex flex-col gap-4 lg:flex-row">
+        <aside className="w-full lg:w-80 lg:shrink-0">
+          <form onSubmit={onSubmit} className="rounded-lg border border-slate-200 bg-white p-3">
+            <input
+              value={q}
+              onChange={(event) => setQ(event.target.value)}
+              placeholder="회사명 · 사업자번호 · 주소 · 업종"
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-slate-500"
+            />
+            <div className="mt-2 flex gap-2">
+              <select
+                value={type}
+                onChange={(event) => setType(event.target.value as SearchType)}
+                className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs outline-none focus:border-slate-500"
+              >
+                {SEARCH_TYPES.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="submit"
+                className="shrink-0 rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white hover:bg-slate-700"
+              >
+                검색
+              </button>
+            </div>
+          </form>
+
+          <div className="mt-3 flex items-center justify-between text-xs text-slate-500">
+            <span>{applied.q ? `"${applied.q}" 검색 결과` : "현재 지도 영역"}</span>
+            <span>{points.length}개</span>
+          </div>
+
+          <ul className="mt-2 max-h-[52vh] divide-y divide-slate-200 overflow-auto rounded-lg border border-slate-200 bg-white">
+            {points.map((point) => (
+              <li key={`${point.companyId}-${point.latitude}-${point.longitude}`} className="flex items-start gap-2 px-3 py-2">
+                <button type="button" onClick={() => focusPoint(point)} className="min-w-0 flex-1 text-left">
+                  <div className="truncate text-sm font-medium text-slate-900">{point.displayName}</div>
+                  <div className="truncate text-xs text-slate-500">{point.addressText || "주소 없음"}</div>
+                </button>
+                <a
+                  href={`/company/companies/${point.companyId}`}
+                  className="shrink-0 text-xs text-slate-500 underline-offset-2 hover:text-slate-900 hover:underline"
+                >
+                  상세
+                </a>
+              </li>
+            ))}
+            {points.length === 0 ? (
+              <li className="px-3 py-6 text-sm text-slate-500">
+                {applied.q ? "좌표가 있는 검색 결과가 없습니다." : "현재 지도 영역에 표시할 회사가 없습니다."}
+              </li>
+            ) : null}
+          </ul>
+
+          {applied.q ? (
+            <button type="button" onClick={onClear} className="mt-2 text-xs text-slate-500 hover:text-slate-900">
+              검색 초기화
+            </button>
+          ) : null}
+        </aside>
+
+        <div className="min-w-0 flex-1">
+          {status ? <div className="mb-2 text-sm text-red-600">{status}</div> : null}
+          {!configLoading && !clientId && !status ? (
+            <div className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+              NAVER_MAP_CLIENT_ID가 설정되지 않아 지도를 표시할 수 없습니다.
+            </div>
+          ) : null}
+          <div ref={containerRef} className="h-[70vh] w-full rounded-lg border border-slate-200 bg-white" />
         </div>
-      ) : null}
-      <div ref={containerRef} className="mt-4 h-[70vh] w-full rounded-lg border border-slate-200 bg-white" />
+      </div>
     </div>
   );
 }

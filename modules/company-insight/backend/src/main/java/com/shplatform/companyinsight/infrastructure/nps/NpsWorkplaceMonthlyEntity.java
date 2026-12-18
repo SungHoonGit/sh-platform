@@ -72,6 +72,7 @@ public class NpsWorkplaceMonthlyEntity {
     public void setReferenceYyyymm(String referenceYyyymm) { this.referenceYyyymm = referenceYyyymm; }
     public void setSourceFileName(String sourceFileName) { this.sourceFileName = sourceFileName; }
 
+    public Long getCompanyId() { return companyId; }
     public String getReferenceYyyymm() { return referenceYyyymm; }
     public Integer getEmployeeCount() { return employeeCount; }
     public Integer getSubscriberCount() { return subscriberCount; }

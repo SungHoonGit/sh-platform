@@ -6,6 +6,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -72,6 +73,62 @@ public class NpsApiClient {
             cachedUddi = bestPath.substring(bestPath.indexOf(DATASET_PATH) + DATASET_PATH.length());
             return cachedUddi;
         }
+    }
+
+    /** 최근 월별 uddi 경로를 최신순으로 반환한다(연도별 이력 동기화용). */
+    public List<UddiMonth> resolveUddiHistory(int months) {
+        int limit = Math.max(1, Math.min(months, 36));
+        List<UddiMonth> result = new ArrayList<>();
+        try {
+            JsonNode root = OpenApiHttp.json(OpenApiHttp.get(oasUrl, TIMEOUT));
+            Iterator<Map.Entry<String, JsonNode>> paths = root.path("paths").fields();
+            while (paths.hasNext()) {
+                Map.Entry<String, JsonNode> entry = paths.next();
+                String path = entry.getKey();
+                if (!path.contains(DATASET_PATH + "uddi:")) continue;
+                String desc = entry.getValue().path("get").path("description").asText("");
+                String uddi = path.substring(path.indexOf(DATASET_PATH) + DATASET_PATH.length());
+                result.add(new UddiMonth(uddi, desc, parseRef(desc)));
+            }
+        } catch (RuntimeException ex) {
+            if (result.isEmpty() && configuredUddi.isEmpty()) throw ex;
+        }
+        result.sort(Comparator.comparing(UddiMonth::description, Comparator.reverseOrder()));
+        if (result.isEmpty() && !configuredUddi.isEmpty()) {
+            result.add(new UddiMonth(configuredUddi.startsWith("uddi:") ? configuredUddi : "uddi:" + configuredUddi, "", null));
+        }
+        return result.stream().limit(limit).toList();
+    }
+
+    /**
+     * 사업자등록번호(6자리)로 특정 월의 사업장 행을 조회한다.
+     *
+     * @param uddi 월별 uddi
+     * @param bizNo 사업자등록번호
+     * @return 조회된 사업장 행 목록
+     */
+    public List<NpsRow> fetchByBizNo(String uddi, String bizNo) {
+        if (!isConfigured()) {
+            throw new IllegalStateException("DATA_GO_KR_SERVICE_KEY not configured");
+        }
+        if (bizNo == null || bizNo.isBlank()) return List.of();
+        String condKey = URLEncoder.encode("cond[사업자등록번호::EQ]", StandardCharsets.UTF_8);
+        String url = odcloudBaseUrl + "/api/" + DATASET_PATH + uddi
+                + "?page=1&perPage=1000&returnType=JSON"
+                + "&" + condKey + "=" + URLEncoder.encode(bizNo.trim(), StandardCharsets.UTF_8)
+                + "&serviceKey=" + URLEncoder.encode(serviceKey, StandardCharsets.UTF_8);
+        JsonNode root = OpenApiHttp.json(OpenApiHttp.get(url, TIMEOUT));
+        List<NpsRow> rows = new ArrayList<>();
+        for (JsonNode row : root.path("data")) {
+            rows.add(toRow(row, uddi));
+        }
+        return rows;
+    }
+
+    private String parseRef(String desc) {
+        if (desc == null) return null;
+        String d = digits(desc);
+        return d != null && d.length() >= 6 ? d.substring(0, 6) : null;
     }
 
     /**
@@ -168,6 +225,8 @@ public class NpsApiClient {
     private String truncate(String v, int max) {
         return v == null ? null : (v.length() > max ? v.substring(0, max) : v);
     }
+
+    public record UddiMonth(String uddi, String description, String referenceYyyymm) {}
 
     public record PageResult(List<NpsRow> rows, long totalCount) {}
 

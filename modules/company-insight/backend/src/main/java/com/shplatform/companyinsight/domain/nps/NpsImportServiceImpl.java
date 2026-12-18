@@ -20,8 +20,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -33,6 +36,8 @@ public class NpsImportServiceImpl implements NpsImportService {
     private static final Charset MS949 = Charset.forName("MS949");
     private static final int API_MAX_ROWS = 10000;
     private static final int API_PER_PAGE = 1000;
+    private static final int HISTORY_MAX_MONTHS = 36;
+    private static final int HISTORY_MAX_COMPANIES = 200;
 
     private final NpsWorkplaceMonthlyRepository npsRepository;
     private final CompanyRepository companyRepository;
@@ -135,9 +140,65 @@ public class NpsImportServiceImpl implements NpsImportService {
         return new ImportResult(total, inserted, skipped, failed);
     }
 
+    @Override
+    public ImportResult importHistory(int months, int companyLimit) {
+        int targetMonths = Math.max(1, Math.min(months, HISTORY_MAX_MONTHS));
+        int targetCompanies = Math.max(1, Math.min(companyLimit, HISTORY_MAX_COMPANIES));
+        List<NpsApiClient.UddiMonth> monthsList = apiClient.resolveUddiHistory(targetMonths);
+        List<Object[]> candidates = npsRepository.findHistoryCandidates(targetMonths, targetCompanies);
+        int total = 0;
+        int inserted = 0;
+        int skipped = 0;
+        int failed = 0;
+        for (Object[] candidate : candidates) {
+            Long companyId = ((Number) candidate[0]).longValue();
+            String bizNo = (String) candidate[1];
+            if (bizNo == null || bizNo.isBlank()) continue;
+            for (NpsApiClient.UddiMonth month : monthsList) {
+                try {
+                    List<NpsApiClient.NpsRow> rows = apiClient.fetchByBizNo(month.uddi(), bizNo);
+                    for (NpsApiClient.NpsRow row : rows) {
+                        total++;
+                        try {
+                            String name = text(row.workplaceName());
+                            if (name.isBlank()) { skipped++; continue; }
+                            String ref = month.referenceYyyymm() != null ? month.referenceYyyymm() : row.referenceYyyymm();
+                            if (ref == null || ref.length() != 6) ref = "000000";
+                            boolean saved = saveRow(row.bizNo() != null ? row.bizNo() : bizNo, name,
+                                    text(row.addressText()), row.postalCode(),
+                                    row.subscriberCount(), row.subscriberCount(), row.monthlyCharge(),
+                                    row.newJoinCount(), row.lostJoinCount(), ref, row.sourceFileName(), companyId);
+                            if (saved) inserted++; else skipped++;
+                        } catch (Exception ex) {
+                            failed++;
+                            if (failed <= 5) log.warn("NPS history row skip: {}", ex.toString());
+                        }
+                    }
+                } catch (Exception ex) {
+                    failed++;
+                    if (failed <= 5) {
+                        log.warn("NPS history request failed company={} uddi={}: {}",
+                                companyId, month.uddi(), ex.toString());
+                    }
+                }
+            }
+        }
+        log.info("NPS history import done months={} companies={} total={} inserted={} skipped={} failed={}",
+                monthsList.size(), candidates.size(), total, inserted, skipped, failed);
+        return new ImportResult(total, inserted, skipped, failed);
+    }
+
     private boolean saveRow(String bizNo, String name, String addressText, String postalCode,
                             Integer employeeCount, Integer subscriberCount, Long monthlyCharge,
                             Integer newJoinCount, Integer lostJoinCount, String ref, String sourceName) {
+        return saveRow(bizNo, name, addressText, postalCode, employeeCount, subscriberCount, monthlyCharge,
+                newJoinCount, lostJoinCount, ref, sourceName, null);
+    }
+
+    private boolean saveRow(String bizNo, String name, String addressText, String postalCode,
+                            Integer employeeCount, Integer subscriberCount, Long monthlyCharge,
+                            Integer newJoinCount, Integer lostJoinCount, String ref, String sourceName,
+                            Long forcedCompanyId) {
         String norm = normalize(name);
         if (bizNo != null && npsRepository.existsByBizNoAndReferenceYyyymmAndWorkplaceNameNorm(bizNo, ref, norm)) {
             return false;
@@ -155,7 +216,7 @@ public class NpsImportServiceImpl implements NpsImportService {
         e.setLostJoinCount(lostJoinCount);
         e.setReferenceYyyymm(ref);
         e.setSourceFileName(sourceName);
-        Long companyId = resolveCompanyId(bizNo, name);
+        Long companyId = forcedCompanyId != null ? forcedCompanyId : resolveCompanyId(bizNo, name);
         e.setCompanyId(companyId);
         npsRepository.save(e);
         upsertWorkplaceAddress(companyId, addressText, postalCode);
@@ -179,8 +240,11 @@ public class NpsImportServiceImpl implements NpsImportService {
 
     private Long resolveCompanyId(String bizNo, String name) {
         if (bizNo == null || bizNo.isBlank()) return null;
-        return companyRepository.findFirstByBizNo(bizNo)
-                .map(CompanyEntity::getId)
+        Optional<CompanyEntity> existing = companyRepository.findFirstByBizNo(bizNo);
+        if (existing.isPresent()) return existing.get().getId();
+        return npsRepository.findFirstByBizNoOrderByIdAsc(bizNo)
+                .map(NpsWorkplaceMonthlyEntity::getCompanyId)
+                .filter(Objects::nonNull)
                 .orElseGet(() -> createCompany(bizNo, name));
     }
 

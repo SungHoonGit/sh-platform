@@ -86,6 +86,11 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
   const [apiSyncing, setApiSyncing] = useState(false);
   const [apiResult, setApiResult] = useState<ImportResult | null>(null);
   const [apiError, setApiError] = useState("");
+  const [historyMonths, setHistoryMonths] = useState("12");
+  const [historyLimit, setHistoryLimit] = useState("100");
+  const [historyBusy, setHistoryBusy] = useState(false);
+  const [historyResult, setHistoryResult] = useState<ImportResult | null>(null);
+  const [historyError, setHistoryError] = useState("");
 
   if (!isAdmin) {
     return <div className="mx-auto max-w-3xl px-6 py-8 text-sm text-slate-600">관리자만 접근할 수 있습니다.</div>;
@@ -122,6 +127,22 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
       setApiError(err instanceof Error ? err.message : String(err));
     } finally {
       setApiSyncing(false);
+    }
+  };
+
+  const syncHistory = async () => {
+    setHistoryBusy(true);
+    setHistoryError("");
+    setHistoryResult(null);
+    try {
+      const months = Number(historyMonths) || 12;
+      const limit = Number(historyLimit) || 100;
+      const res = await apiPost<ImportResult>(`/admin/nps/history-sync?months=${months}&limit=${limit}`, {});
+      setHistoryResult(res);
+    } catch (err) {
+      setHistoryError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setHistoryBusy(false);
     }
   };
 
@@ -177,6 +198,52 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
         {apiResult ? (
           <div className="mt-3 rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-700">
             전체 {apiResult.total}건 · 신규 {apiResult.inserted}건 · 건너뜀 {apiResult.skipped}건 · 실패 {apiResult.failed}건
+          </div>
+        ) : null}
+      </section>
+
+      <section className="mt-8">
+        <h2 className="text-lg font-bold text-slate-900">월별 이력 동기화</h2>
+        <p className="mt-2 text-sm text-slate-600">
+          회사별 사업자등록번호 필터로 최근 N개월(입사·퇴사·가입자 수)을 조회해 적재합니다. 이력이 적은 회사부터 1회 최대
+          200개사까지 처리하므로 반복 실행하면 전체 이력이 채워집니다.
+        </p>
+        <div className="mt-4 flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-white p-5">
+          <label className="block w-32">
+            <span className="text-sm font-medium text-slate-700">개월 수</span>
+            <input
+              value={historyMonths}
+              onChange={(e) => setHistoryMonths(e.target.value)}
+              type="number"
+              min={1}
+              max={36}
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-500"
+            />
+          </label>
+          <label className="block w-40">
+            <span className="text-sm font-medium text-slate-700">최대 회사 수</span>
+            <input
+              value={historyLimit}
+              onChange={(e) => setHistoryLimit(e.target.value)}
+              type="number"
+              min={1}
+              max={200}
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-500"
+            />
+          </label>
+          <button
+            type="button"
+            onClick={syncHistory}
+            disabled={historyBusy}
+            className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
+          >
+            {historyBusy ? "동기화 중..." : "이력 동기화 실행"}
+          </button>
+        </div>
+        {historyError ? <div className="mt-3 text-sm text-red-600">{historyError}</div> : null}
+        {historyResult ? (
+          <div className="mt-3 rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-700">
+            전체 {historyResult.total}건 · 신규 {historyResult.inserted}건 · 건너뜀 {historyResult.skipped}건 · 실패 {historyResult.failed}건
           </div>
         ) : null}
       </section>

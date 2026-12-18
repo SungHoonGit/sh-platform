@@ -37,4 +37,12 @@ public class NpsAdminController {
             @RequestParam(name = "maxRows", required = false, defaultValue = "1000") int maxRows) {
         return ResponseEntity.ok(ApiResponse.success(npsImportService.importApi(maxRows)));
     }
+
+    @PostMapping("/history-sync")
+    @Operation(summary = "Sync NPS monthly history for companies (per-company business number filter)")
+    public ResponseEntity<ApiResponse<NpsImportService.ImportResult>> syncHistory(
+            @RequestParam(name = "months", required = false, defaultValue = "12") int months,
+            @RequestParam(name = "limit", required = false, defaultValue = "100") int limit) {
+        return ResponseEntity.ok(ApiResponse.success(npsImportService.importHistory(months, limit)));
+    }
 }

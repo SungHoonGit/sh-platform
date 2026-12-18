@@ -51,14 +51,14 @@ public class CompanyServiceImpl implements CompanyService {
     }
 
     @Override
-    public List<CompanySummary> search(String q, int limit) {
+    public List<CompanySummary> search(String q, String type, int limit) {
         String keyword = q == null ? "" : q.trim();
-        int size = Math.max(1, Math.min(limit, 50));
         if (keyword.isEmpty()) {
             return List.of();
         }
+        int size = Math.max(1, Math.min(limit, 50));
         String digits = keyword.replaceAll("[^0-9]", "");
-        return companyRepository.searchCompanies(keyword, digits, PageRequest.of(0, size))
+        return companyRepository.searchCompanies(keyword, digits, normalizeType(type), PageRequest.of(0, size))
                 .stream()
                 .map(this::toSummary)
                 .toList();
@@ -75,13 +75,38 @@ public class CompanyServiceImpl implements CompanyService {
     public List<CompanyMapPoint> mapPoints(double swLat, double swLng, double neLat, double neLng, int limit) {
         int size = Math.max(1, Math.min(limit, 500));
         return companyRepository.findMapPoints(swLat, swLng, neLat, neLng, size).stream()
-                .map(r -> new CompanyMapPoint(
-                        ((Number) r[0]).longValue(),
-                        (String) r[1],
-                        ((Number) r[2]).doubleValue(),
-                        ((Number) r[3]).doubleValue(),
-                        (String) r[4]))
+                .map(this::toMapPoint)
                 .toList();
+    }
+
+    @Override
+    public List<CompanyMapPoint> searchMapPoints(String q, String type, int limit) {
+        String keyword = q == null ? "" : q.trim();
+        if (keyword.isEmpty()) {
+            return List.of();
+        }
+        int size = Math.max(1, Math.min(limit, 500));
+        String digits = keyword.replaceAll("[^0-9]", "");
+        return companyRepository.searchMapPoints(keyword, digits, normalizeType(type), size).stream()
+                .map(this::toMapPoint)
+                .toList();
+    }
+
+    private CompanyMapPoint toMapPoint(Object[] r) {
+        return new CompanyMapPoint(
+                ((Number) r[0]).longValue(),
+                (String) r[1],
+                ((Number) r[2]).doubleValue(),
+                ((Number) r[3]).doubleValue(),
+                (String) r[4]);
+    }
+
+    private String normalizeType(String type) {
+        String value = type == null ? "" : type.trim().toUpperCase();
+        return switch (value) {
+            case "NAME", "BIZ_NO", "ADDRESS", "INDUSTRY" -> value;
+            default -> "ALL";
+        };
     }
 
     private CompanySummary toSummary(CompanyEntity e) {
