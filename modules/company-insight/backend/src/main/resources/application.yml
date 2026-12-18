@@ -87,6 +87,10 @@ company-insight:
     geocode-limit: ${COMPANY_INSIGHT_GEOCODE_LIMIT:200}
     nps-history-months: ${COMPANY_INSIGHT_NPS_HISTORY_MONTHS:12}
     nps-history-limit: ${COMPANY_INSIGHT_NPS_HISTORY_LIMIT:100}
+  geocode:
+    postal-centroid-enabled: ${COMPANY_INSIGHT_POSTAL_CENTROID_ENABLED:true}
+    nominatim-base-url: ${OSM_NOMINATIM_BASE_URL:https://nominatim.openstreetmap.org}
+    nominatim-user-agent: ${OSM_NOMINATIM_USER_AGENT:sh-platform-company-insight/1.0 (+https://sunghoonyk.duckdns.org/company/)}
 
 logging:
   file:

@@ -128,6 +128,7 @@ class CompanyServiceImplTest {
         when(address.getPostalCode()).thenReturn("04524");
         when(address.getLatitude()).thenReturn(new BigDecimal("37.5"));
         when(address.getLongitude()).thenReturn(new BigDecimal("127.0"));
+        when(address.getGeocodeSource()).thenReturn("NAVER");
         when(address.getIsPrimary()).thenReturn(true);
         when(addressRepository.findByCompanyIdOrderByIsPrimaryDescIdAsc(1L)).thenReturn(List.of(address));
 
@@ -165,7 +166,7 @@ class CompanyServiceImplTest {
         CompanyService.CompanyDetail detail = service.get(1L);
 
         assertThat(detail.addresses()).containsExactly(
-                new CompanyService.CompanyAddressView("WORKPLACE", "서울시 중구 세종대로 1", "04524", 37.5, 127.0, true));
+                new CompanyService.CompanyAddressView("WORKPLACE", "서울시 중구 세종대로 1", "04524", 37.5, 127.0, "NAVER", true));
         assertThat(detail.employmentTrend()).containsExactly(
                 new CompanyService.EmploymentPoint("202610", null, 10, null, null, null),
                 new CompanyService.EmploymentPoint("202609", null, 11, null, null, null));

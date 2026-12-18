@@ -14,13 +14,14 @@ public interface CompanyAddressRepository extends JpaRepository<CompanyAddressEn
     List<CompanyAddressEntity> findByCompanyIdOrderByIsPrimaryDescIdAsc(Long companyId);
 
     /**
-     * 아직 좌표가 없고 지오코딩 대기(PENDING/FAILED/NULL) 상태인 주소를 오래된 순으로 조회한다.
+     * 아직 좌표가 없고 지오코딩 대기(PENDING/NULL/FAILED) 상태인 주소를 조회한다.
+     * 실패 이력이 대기 주소를 막지 않도록 PENDING/NULL을 먼저 처리한다.
      */
     @Query("""
             SELECT a FROM CompanyAddressEntity a
             WHERE a.latitude IS NULL
               AND (a.geocodeStatus IS NULL OR a.geocodeStatus IN ('PENDING', 'FAILED'))
-            ORDER BY a.id ASC
+            ORDER BY CASE WHEN a.geocodeStatus = 'FAILED' THEN 1 ELSE 0 END, a.id ASC
             """)
     List<CompanyAddressEntity> findPendingGeocode(Pageable pageable);
 
@@ -36,4 +37,19 @@ public interface CompanyAddressRepository extends JpaRepository<CompanyAddressEn
             WHERE a.latitude IS NOT NULL AND a.longitude IS NOT NULL
             """)
     long countGeocoded();
+
+    /**
+     * 좌표 미변환 주소에 쓰이는 우편번호 중 아직 중심점 캐시가 없는 값을 조회한다.
+     */
+    @Query("""
+            SELECT DISTINCT a.postalCode FROM CompanyAddressEntity a
+            WHERE a.latitude IS NULL
+              AND a.postalCode IS NOT NULL
+              AND LENGTH(a.postalCode) = 5
+              AND NOT EXISTS (
+                  SELECT p.postalCode FROM PostalCodeCentroidEntity p WHERE p.postalCode = a.postalCode
+              )
+            ORDER BY a.postalCode ASC
+            """)
+    List<String> findPostalCodesWithoutCentroid(Pageable pageable);
 }

@@ -33,6 +33,6 @@ public class AddressAdminController {
         return ResponseEntity.ok(ApiResponse.success(syncRunService.execute("NAVER_GEOCODING", "GEOCODE",
                 () -> geocodingService.geocodePending(limit),
                 r -> new SyncRunService.RunCounts(r.processed(), r.matched(), r.failed(),
-                        "remaining=" + r.remaining()))));
+                        "remaining=" + r.remaining() + ", approximate=" + r.approximate()))));
     }
 }

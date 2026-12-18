@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { apiGet, apiPost } from "../api/client";
 
 type ImportResult = { total: number; inserted: number; skipped: number; failed: number };
-type GeocodeResult = { processed: number; matched: number; failed: number; remaining: number };
+type GeocodeResult = { processed: number; matched: number; failed: number; remaining: number; approximate: number };
 type DashboardSummary = {
   companies: number;
   bizNo10: number;
@@ -329,7 +329,7 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
               {
                 label: "좌표 성공",
                 value: summary.geocodedAddresses,
-                sub: `대기 ${summary.pendingGeocode.toLocaleString()} / 전체 ${summary.addresses.toLocaleString()}`,
+                sub: `미변환 ${summary.pendingGeocode.toLocaleString()} / 전체 ${summary.addresses.toLocaleString()}`,
               },
               { label: "동기화 실행 기록", value: summary.ingestionRuns },
             ].map((card) => (
@@ -617,7 +617,9 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
       <section className="mt-8">
         <h2 className="text-lg font-bold text-slate-900">주소 지오코딩</h2>
         <p className="mt-2 text-sm text-slate-600">
-          좌표가 없는 회사 주소를 Naver Geocoding API로 변환합니다. 호출당 최대 200건까지 처리하며, 남은 건수가 0이 될 때까지 반복 실행합니다.
+          좌표가 없는 회사 주소를 Naver Geocoding API로 변환합니다. 건물번호가 없어 정확 매칭이 안 되면 우편번호 중심점(근사
+          좌표)을 사용합니다. 호출당 최대 200건까지 처리하며, 미변환 건수가 0이 될 때까지 반복 실행합니다. 우편번호 중심점은
+          배치 중 백그라운드에서 순차 수집되므로 준비 후 재실행하면 근사 좌표로 변환됩니다.
         </p>
         <div className="mt-4 flex items-end gap-3 rounded-lg border border-slate-200 bg-white p-5">
           <label className="block w-40">
@@ -643,7 +645,7 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
         {geocodeError ? <div className="mt-3 text-sm text-red-600">{geocodeError}</div> : null}
         {geocodeResult ? (
           <div className="mt-3 rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-700">
-            처리 {geocodeResult.processed}건 · 성공 {geocodeResult.matched}건 · 실패 {geocodeResult.failed}건 · 남은 대기 {geocodeResult.remaining}건
+            처리 {geocodeResult.processed}건 · 성공 {geocodeResult.matched}건(근사 {geocodeResult.approximate}건) · 실패 {geocodeResult.failed}건 · 남은 미변환 {geocodeResult.remaining}건
           </div>
         ) : null}
       </section>

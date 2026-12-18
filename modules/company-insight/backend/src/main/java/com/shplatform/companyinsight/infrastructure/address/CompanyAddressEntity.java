@@ -70,6 +70,7 @@ public class CompanyAddressEntity {
     public BigDecimal getLatitude() { return latitude; }
     public BigDecimal getLongitude() { return longitude; }
     public String getGeocodeStatus() { return geocodeStatus; }
+    public String getGeocodeSource() { return geocodeSource; }
     public Boolean getIsPrimary() { return isPrimary; }
     public String getSourceCode() { return sourceCode; }
 

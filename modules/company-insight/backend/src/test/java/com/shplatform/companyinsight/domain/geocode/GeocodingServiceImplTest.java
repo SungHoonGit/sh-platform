@@ -28,6 +28,9 @@ class GeocodingServiceImplTest {
     @Mock
     private NaverGeocodingClient client;
 
+    @Mock
+    private PostalCentroidService postalCentroidService;
+
     @InjectMocks
     private GeocodingServiceImpl service;
 
@@ -43,7 +46,7 @@ class GeocodingServiceImplTest {
 
         GeocodingService.Result result = service.geocodePending(10);
 
-        assertThat(result).isEqualTo(new GeocodingService.Result(2, 1, 1, 0));
+        assertThat(result).isEqualTo(new GeocodingService.Result(2, 1, 1, 0, 0));
         assertThat(ok.getGeocodeStatus()).isEqualTo("MATCHED");
         assertThat(ok.getLatitude()).isEqualByComparingTo("37.5");
         assertThat(ok.getLongitude()).isEqualByComparingTo("127.0");
@@ -60,9 +63,28 @@ class GeocodingServiceImplTest {
 
         GeocodingService.Result result = service.geocodePending(10);
 
-        assertThat(result).isEqualTo(new GeocodingService.Result(0, 0, 0, 1));
+        assertThat(result).isEqualTo(new GeocodingService.Result(0, 0, 0, 1, 0));
         assertThat(row.getGeocodeStatus()).isEqualTo("PENDING");
         verify(addressRepository, never()).save(any());
+    }
+
+    @Test
+    void geocodePendingFallsBackToCachedPostalCentroid() {
+        CompanyAddressEntity row = address(1L, "서울특별시 금천구 가산디지털1로");
+        row.setPostalCode("08501");
+        when(addressRepository.findPendingGeocode(any(PageRequest.class))).thenReturn(List.of(row));
+        when(client.geocode(row.getAddressText())).thenReturn(Optional.empty());
+        when(postalCentroidService.findCached("08501"))
+                .thenReturn(Optional.of(new GeocodeCoordinate(37.48, 126.87)));
+        when(addressRepository.countPendingGeocode()).thenReturn(0L);
+
+        GeocodingService.Result result = service.geocodePending(10);
+
+        assertThat(result).isEqualTo(new GeocodingService.Result(1, 1, 0, 0, 1));
+        assertThat(row.getGeocodeStatus()).isEqualTo("MATCHED");
+        assertThat(row.getGeocodeSource()).isEqualTo("OSM_NOMINATIM_POSTAL");
+        assertThat(row.getLatitude()).isEqualByComparingTo("37.48");
+        assertThat(row.getLongitude()).isEqualByComparingTo("126.87");
     }
 
     private CompanyAddressEntity address(Long id, String text) {

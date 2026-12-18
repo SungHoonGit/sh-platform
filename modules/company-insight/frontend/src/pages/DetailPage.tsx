@@ -9,6 +9,7 @@ type Address = {
   postalCode?: string | null;
   latitude?: number | null;
   longitude?: number | null;
+  geocodeSource?: string | null;
   primary: boolean;
 };
 type EmploymentPoint = {
@@ -198,6 +199,7 @@ export default function DetailPage({ id }: { id: number }) {
                   {a.latitude != null && a.longitude != null ? (
                     <div className="mt-1 text-xs text-slate-400">
                       좌표 {a.latitude.toFixed(5)}, {a.longitude.toFixed(5)}
+                      {a.geocodeSource === "OSM_NOMINATIM_POSTAL" ? " (우편번호 중심점 근사)" : ""}
                     </div>
                   ) : (
                     <div className="mt-1 text-xs text-slate-400">좌표 미변환</div>

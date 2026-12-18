@@ -23,12 +23,18 @@ public class GeocodingServiceImpl implements GeocodingService {
     private static final int MAX_LIMIT = 200;
     private static final long DELAY_MS = 100;
 
+    private static final String SOURCE_NAVER = "NAVER";
+    private static final String SOURCE_POSTAL = "OSM_NOMINATIM_POSTAL";
+
     private final CompanyAddressRepository addressRepository;
     private final NaverGeocodingClient client;
+    private final PostalCentroidService postalCentroidService;
 
-    public GeocodingServiceImpl(CompanyAddressRepository addressRepository, NaverGeocodingClient client) {
+    public GeocodingServiceImpl(CompanyAddressRepository addressRepository, NaverGeocodingClient client,
+                                PostalCentroidService postalCentroidService) {
         this.addressRepository = addressRepository;
         this.client = client;
+        this.postalCentroidService = postalCentroidService;
     }
 
     @Override
@@ -38,6 +44,7 @@ public class GeocodingServiceImpl implements GeocodingService {
         int processed = 0;
         int matched = 0;
         int failed = 0;
+        int approximate = 0;
         for (int i = 0; i < rows.size(); i++) {
             CompanyAddressEntity row = rows.get(i);
             Optional<NaverGeocodingClient.Coordinate> coord;
@@ -49,11 +56,18 @@ public class GeocodingServiceImpl implements GeocodingService {
             }
             processed++;
             if (coord.isPresent()) {
-                row.markMatched(scale(coord.get().latitude()), scale(coord.get().longitude()), "NAVER");
+                row.markMatched(scale(coord.get().latitude()), scale(coord.get().longitude()), SOURCE_NAVER);
                 matched++;
             } else {
-                row.markFailed();
-                failed++;
+                Optional<GeocodeCoordinate> centroid = postalCentroidService.findCached(row.getPostalCode());
+                if (centroid.isPresent()) {
+                    row.markMatched(scale(centroid.get().latitude()), scale(centroid.get().longitude()), SOURCE_POSTAL);
+                    matched++;
+                    approximate++;
+                } else {
+                    row.markFailed();
+                    failed++;
+                }
             }
             addressRepository.save(row);
             if (i < rows.size() - 1 && !sleep()) {
@@ -61,9 +75,9 @@ public class GeocodingServiceImpl implements GeocodingService {
             }
         }
         long remaining = addressRepository.countPendingGeocode();
-        log.info("Geocode batch done processed={} matched={} failed={} remaining={}",
-                processed, matched, failed, remaining);
-        return new Result(processed, matched, failed, remaining);
+        log.info("Geocode batch done processed={} matched={} approximate={} failed={} remaining={}",
+                processed, matched, approximate, failed, remaining);
+        return new Result(processed, matched, failed, remaining, approximate);
     }
 
     private BigDecimal scale(double value) {

@@ -132,7 +132,8 @@ public class CompanyServiceImpl implements CompanyService {
     private List<CompanyAddressView> addresses(Long companyId) {
         return addressRepository.findByCompanyIdOrderByIsPrimaryDescIdAsc(companyId).stream()
                 .map(a -> new CompanyAddressView(a.getAddressType(), a.getAddressText(), a.getPostalCode(),
-                        toDouble(a.getLatitude()), toDouble(a.getLongitude()), Boolean.TRUE.equals(a.getIsPrimary())))
+                        toDouble(a.getLatitude()), toDouble(a.getLongitude()), a.getGeocodeSource(),
+                        Boolean.TRUE.equals(a.getIsPrimary())))
                 .toList();
     }
 

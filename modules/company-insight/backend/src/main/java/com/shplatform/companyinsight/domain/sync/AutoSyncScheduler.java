@@ -118,7 +118,7 @@ public class AutoSyncScheduler {
             run("geocode", "NAVER_GEOCODING", "GEOCODE", () -> {
                 var r = geocodingService.geocodePending(geocodeLimit);
                 return new SyncRunService.RunCounts(r.processed(), r.matched(), r.failed(),
-                        "remaining=" + r.remaining());
+                        "remaining=" + r.remaining() + ", approximate=" + r.approximate());
             });
         }
         if (npsHistoryLimit > 0) {
