@@ -73,7 +73,7 @@ CREATE TABLE IF NOT EXISTS company_addresses (
 CREATE TABLE IF NOT EXISTS ingestion_runs (
     id              BIGINT AUTO_INCREMENT PRIMARY KEY,
     source_code     VARCHAR(50)  NOT NULL,
-    run_type        VARCHAR(30)  NOT NULL COMMENT 'FILE_IMPORT,API_SYNC,GEOCODE',
+    run_type        VARCHAR(30)  NOT NULL COMMENT 'FILE_IMPORT,API_SYNC,GEOCODE,HISTORY_SYNC',
     status          VARCHAR(20)  NOT NULL COMMENT 'RUNNING,SUCCESS,FAILED,PARTIAL',
     started_at      DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     ended_at        DATETIME     NULL,
@@ -102,4 +102,7 @@ INSERT IGNORE INTO ingestion_sources (source_code, source_name, source_type) VAL
 ('FSC_FINANCE', 'FSC corporate financial statements OpenAPI', 'OPEN_API'),
 ('SBIZ_STORE', 'Small business store info OpenAPI', 'OPEN_API'),
 ('OPENDART', 'OpenDART disclosure API', 'OPEN_API'),
+('FSC_CORP_BASIC', 'FSC corporate basic outline OpenAPI', 'OPEN_API'),
+('KCOMWEL', 'KCOMWEL employment/industrial accident insurance OpenAPI', 'OPEN_API'),
+('NPS_OPENAPI', 'National Pension OpenAPI', 'OPEN_API'),
 ('NAVER_GEOCODING', 'Naver Geocoding API', 'MAP_API');

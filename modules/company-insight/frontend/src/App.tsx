@@ -49,7 +49,7 @@ function CompanyLayout() {
         <DetailPage id={Number(detailMatch[1])} />
       ) : path === "/map" ? (
         <MapPage />
-      ) : path === "/admin/nps" ? (
+      ) : path === "/admin" || path === "/admin/nps" ? (
         <NpsAdminPage isAdmin={isAdmin} />
       ) : (
         <SearchPage />

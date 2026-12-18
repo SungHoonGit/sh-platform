@@ -1,8 +1,66 @@
-import { useState, type FormEvent } from "react";
-import { apiPost } from "../api/client";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { apiGet, apiPost } from "../api/client";
 
 type ImportResult = { total: number; inserted: number; skipped: number; failed: number };
 type GeocodeResult = { processed: number; matched: number; failed: number; remaining: number };
+type DashboardSummary = {
+  companies: number;
+  bizNo10: number;
+  corpRegNo: number;
+  dartCorpCode: number;
+  representative: number;
+  npsRows: number;
+  npsCompanies: number;
+  npsMonths: number;
+  npsLatestMonth?: string | null;
+  ntsSnapshots: number;
+  fscProfileSnapshots: number;
+  fscFinanceSnapshots: number;
+  opendartSnapshots: number;
+  insuranceRows: number;
+  addresses: number;
+  geocodedAddresses: number;
+  pendingGeocode: number;
+  ingestionRuns: number;
+};
+type RunView = {
+  id: number;
+  sourceCode: string;
+  runType: string;
+  status: string;
+  startedAt?: string;
+  endedAt?: string;
+  totalCount?: number;
+  successCount?: number;
+  failCount?: number;
+  message?: string;
+};
+type DashboardResponse = { summary: DashboardSummary; recentRuns: RunView[] };
+type RunPage = { content: RunView[]; total: number; page: number; size: number };
+
+const SOURCE_OPTIONS = [
+  "OPENDART",
+  "FSC_CORP_BASIC",
+  "NTS_BIZ_STATUS",
+  "KCOMWEL",
+  "FSC_FINANCE",
+  "NAVER_GEOCODING",
+  "NPS_OPENAPI",
+  "NPS_CSV",
+  "SBIZ_STORE",
+];
+
+function formatRunTime(value?: string): string {
+  if (!value) return "-";
+  return value.replace("T", " ").slice(0, 19);
+}
+
+function statusClass(status: string): string {
+  if (status === "SUCCESS") return "bg-emerald-50 text-emerald-700 border-emerald-200";
+  if (status === "PARTIAL") return "bg-amber-50 text-amber-700 border-amber-200";
+  if (status === "FAILED") return "bg-red-50 text-red-700 border-red-200";
+  return "bg-slate-50 text-slate-600 border-slate-200";
+}
 
 function SyncSection({
   title,
@@ -10,12 +68,14 @@ function SyncSection({
   endpoint,
   defaultLimit,
   keys,
+  onFinished,
 }: {
   title: string;
   description: string;
   endpoint: string;
   defaultLimit: number;
   keys: [string, string][];
+  onFinished?: () => void;
 }) {
   const [limit, setLimit] = useState(String(defaultLimit));
   const [busy, setBusy] = useState(false);
@@ -34,6 +94,7 @@ function SyncSection({
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
+      onFinished?.();
     }
   };
 
@@ -91,6 +152,64 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
   const [historyBusy, setHistoryBusy] = useState(false);
   const [historyResult, setHistoryResult] = useState<ImportResult | null>(null);
   const [historyError, setHistoryError] = useState("");
+  const [dashboard, setDashboard] = useState<DashboardResponse | null>(null);
+  const [dashboardError, setDashboardError] = useState("");
+  const [runs, setRuns] = useState<RunView[]>([]);
+  const [runsTotal, setRunsTotal] = useState(0);
+  const [runsLoading, setRunsLoading] = useState(false);
+  const [runsError, setRunsError] = useState("");
+  const [runSource, setRunSource] = useState("");
+  const [runStatus, setRunStatus] = useState("");
+  const [runQueryInput, setRunQueryInput] = useState("");
+  const [runQuery, setRunQuery] = useState("");
+  const [runPage, setRunPage] = useState(0);
+  const [runsVersion, setRunsVersion] = useState(0);
+
+  const loadDashboard = useCallback(async () => {
+    try {
+      setDashboard(await apiGet<DashboardResponse>("/admin/dashboard"));
+      setDashboardError("");
+    } catch (err) {
+      setDashboardError(err instanceof Error ? err.message : String(err));
+    }
+  }, []);
+
+  const refreshAdmin = useCallback(() => {
+    void loadDashboard();
+    setRunsVersion((v) => v + 1);
+  }, [loadDashboard]);
+
+  useEffect(() => {
+    if (isAdmin) void loadDashboard();
+  }, [isAdmin, loadDashboard]);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    let alive = true;
+    setRunsLoading(true);
+    const params = new URLSearchParams({ page: String(runPage), size: "20" });
+    if (runSource) params.set("source", runSource);
+    if (runStatus) params.set("status", runStatus);
+    if (runQuery.trim()) params.set("q", runQuery.trim());
+    apiGet<RunPage>(`/admin/ingestion-runs?${params.toString()}`)
+      .then((res) => {
+        if (!alive) return;
+        setRuns(Array.isArray(res.content) ? res.content : []);
+        setRunsTotal(res.total ?? 0);
+        setRunsError("");
+      })
+      .catch((err) => {
+        if (!alive) return;
+        setRunsError(err instanceof Error ? err.message : String(err));
+        setRuns([]);
+      })
+      .finally(() => {
+        if (alive) setRunsLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [isAdmin, runPage, runSource, runStatus, runQuery, runsVersion]);
 
   if (!isAdmin) {
     return <div className="mx-auto max-w-3xl px-6 py-8 text-sm text-slate-600">관리자만 접근할 수 있습니다.</div>;
@@ -112,6 +231,7 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
+      refreshAdmin();
     }
   };
 
@@ -127,6 +247,7 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
       setApiError(err instanceof Error ? err.message : String(err));
     } finally {
       setApiSyncing(false);
+      refreshAdmin();
     }
   };
 
@@ -143,6 +264,7 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
       setHistoryError(err instanceof Error ? err.message : String(err));
     } finally {
       setHistoryBusy(false);
+      refreshAdmin();
     }
   };
 
@@ -158,16 +280,221 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
       setGeocodeError(err instanceof Error ? err.message : String(err));
     } finally {
       setGeocoding(false);
+      refreshAdmin();
     }
   };
 
-  return (
-    <div className="mx-auto max-w-3xl px-6 py-8">
-      <h1 className="text-2xl font-bold text-slate-900">NPS 적재</h1>
-      <p className="mt-2 text-sm text-slate-600">
-        국민연금 사업장 데이터를 적재합니다. (관리자 전용, 멱등 적재)
-      </p>
+  const summary = dashboard?.summary;
+  const totalPages = Math.max(1, Math.ceil(runsTotal / 20));
 
+  return (
+    <div className="mx-auto max-w-5xl px-6 py-8">
+      <h1 className="text-2xl font-bold text-slate-900">관리자 대시보드</h1>
+      <p className="mt-2 text-sm text-slate-600">
+        데이터 적재 현황과 동기화 실행 이력을 확인하고, 수동 동기화를 실행합니다. (관리자 전용)
+      </p>
+      {dashboardError ? <div className="mt-3 text-sm text-red-600">{dashboardError}</div> : null}
+
+      {summary ? (
+        <section className="mt-6">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-bold text-slate-900">데이터 현황</h2>
+            <button
+              type="button"
+              onClick={refreshAdmin}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-600 hover:border-slate-500"
+            >
+              새로고침
+            </button>
+          </div>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              { label: "회사", value: summary.companies },
+              { label: "사업자번호(10자리)", value: summary.bizNo10, sub: `/ 전체 ${summary.companies.toLocaleString()}` },
+              { label: "법인등록번호", value: summary.corpRegNo },
+              { label: "DART 코드", value: summary.dartCorpCode },
+              { label: "대표자", value: summary.representative },
+              { label: "OpenDART 스냅샷", value: summary.opendartSnapshots },
+              { label: "NTS 스냅샷", value: summary.ntsSnapshots },
+              { label: "FSC 기업정보", value: summary.fscProfileSnapshots },
+              { label: "FSC 재무", value: summary.fscFinanceSnapshots },
+              { label: "고용/산재보험", value: summary.insuranceRows },
+              {
+                label: "NPS 행",
+                value: summary.npsRows,
+                sub: `${summary.npsCompanies.toLocaleString()}개사 · ${summary.npsMonths}개월${
+                  summary.npsLatestMonth ? ` · ${summary.npsLatestMonth}` : ""
+                }`,
+              },
+              {
+                label: "좌표 성공",
+                value: summary.geocodedAddresses,
+                sub: `대기 ${summary.pendingGeocode.toLocaleString()} / 전체 ${summary.addresses.toLocaleString()}`,
+              },
+              { label: "동기화 실행 기록", value: summary.ingestionRuns },
+            ].map((card) => (
+              <div key={card.label} className="rounded-lg border border-slate-200 bg-white p-4">
+                <div className="text-xs text-slate-500">{card.label}</div>
+                <div className="mt-1 text-xl font-bold text-slate-900">{card.value.toLocaleString()}</div>
+                {card.sub ? <div className="mt-1 text-[11px] text-slate-500">{card.sub}</div> : null}
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      <section className="mt-8">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-bold text-slate-900">동기화 실행 이력</h2>
+          <span className="text-xs text-slate-500">{runsTotal.toLocaleString()}건</span>
+        </div>
+        <div className="mt-3 flex flex-wrap items-end gap-2">
+          <label className="block">
+            <span className="text-xs text-slate-500">출처</span>
+            <select
+              value={runSource}
+              onChange={(e) => {
+                setRunSource(e.target.value);
+                setRunPage(0);
+              }}
+              className="mt-1 block rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs outline-none focus:border-slate-500"
+            >
+              <option value="">전체</option>
+              {SOURCE_OPTIONS.map((source) => (
+                <option key={source} value={source}>
+                  {source}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block">
+            <span className="text-xs text-slate-500">상태</span>
+            <select
+              value={runStatus}
+              onChange={(e) => {
+                setRunStatus(e.target.value);
+                setRunPage(0);
+              }}
+              className="mt-1 block rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs outline-none focus:border-slate-500"
+            >
+              <option value="">전체</option>
+              <option value="SUCCESS">SUCCESS</option>
+              <option value="PARTIAL">PARTIAL</option>
+              <option value="FAILED">FAILED</option>
+              <option value="RUNNING">RUNNING</option>
+            </select>
+          </label>
+          <label className="block min-w-[180px] flex-1">
+            <span className="text-xs text-slate-500">검색</span>
+            <input
+              value={runQueryInput}
+              onChange={(e) => setRunQueryInput(e.target.value)}
+              placeholder="출처 · 메시지"
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs outline-none focus:border-slate-500"
+            />
+          </label>
+          <button
+            type="button"
+            onClick={() => {
+              setRunQuery(runQueryInput);
+              setRunPage(0);
+            }}
+            className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white hover:bg-slate-700"
+          >
+            검색
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setRunSource("");
+              setRunStatus("");
+              setRunQueryInput("");
+              setRunQuery("");
+              setRunPage(0);
+            }}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-600 hover:border-slate-500"
+          >
+            초기화
+          </button>
+        </div>
+
+        {runsError ? <div className="mt-3 text-sm text-red-600">{runsError}</div> : null}
+        <div className="mt-3 overflow-x-auto rounded-lg border border-slate-200 bg-white">
+          <table className="min-w-full text-left text-xs">
+            <thead className="bg-slate-50 text-slate-500">
+              <tr>
+                <th className="px-3 py-2 font-medium">출처</th>
+                <th className="px-3 py-2 font-medium">유형</th>
+                <th className="px-3 py-2 font-medium">상태</th>
+                <th className="px-3 py-2 font-medium">시작</th>
+                <th className="px-3 py-2 font-medium">종료</th>
+                <th className="px-3 py-2 text-right font-medium">전체</th>
+                <th className="px-3 py-2 text-right font-medium">성공</th>
+                <th className="px-3 py-2 text-right font-medium">실패</th>
+                <th className="px-3 py-2 font-medium">메시지</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200">
+              {runs.map((run) => (
+                <tr key={run.id}>
+                  <td className="whitespace-nowrap px-3 py-2 font-medium text-slate-800">{run.sourceCode}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-slate-500">{run.runType}</td>
+                  <td className="whitespace-nowrap px-3 py-2">
+                    <span className={`inline-block rounded-full border px-2 py-0.5 text-[11px] ${statusClass(run.status)}`}>
+                      {run.status}
+                    </span>
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-2 text-slate-500">{formatRunTime(run.startedAt)}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-slate-500">{formatRunTime(run.endedAt)}</td>
+                  <td className="px-3 py-2 text-right text-slate-600">{run.totalCount ?? "-"}</td>
+                  <td className="px-3 py-2 text-right text-slate-600">{run.successCount ?? "-"}</td>
+                  <td className="px-3 py-2 text-right text-slate-600">{run.failCount ?? "-"}</td>
+                  <td className="max-w-[260px] truncate px-3 py-2 text-slate-500" title={run.message ?? ""}>
+                    {run.message || "-"}
+                  </td>
+                </tr>
+              ))}
+              {!runsLoading && runs.length === 0 ? (
+                <tr>
+                  <td colSpan={9} className="px-3 py-6 text-center text-slate-500">
+                    동기화 실행 이력이 없습니다.
+                  </td>
+                </tr>
+              ) : null}
+              {runsLoading ? (
+                <tr>
+                  <td colSpan={9} className="px-3 py-6 text-center text-slate-500">
+                    불러오는 중...
+                  </td>
+                </tr>
+              ) : null}
+            </tbody>
+          </table>
+        </div>
+        <div className="mt-2 flex items-center justify-end gap-2 text-xs text-slate-500">
+          <button
+            type="button"
+            disabled={runPage <= 0 || runsLoading}
+            onClick={() => setRunPage((p) => Math.max(0, p - 1))}
+            className="rounded border border-slate-300 bg-white px-2 py-1 disabled:opacity-40"
+          >
+            이전
+          </button>
+          <span>
+            {runPage + 1} / {totalPages}
+          </span>
+          <button
+            type="button"
+            disabled={runPage + 1 >= totalPages || runsLoading}
+            onClick={() => setRunPage((p) => p + 1)}
+            className="rounded border border-slate-300 bg-white px-2 py-1 disabled:opacity-40"
+          >
+            다음
+          </button>
+        </div>
+      </section>
+
+      <h2 className="mt-10 text-lg font-bold text-slate-900">동기화 실행</h2>
       <section className="mt-6">
         <h2 className="text-lg font-bold text-slate-900">OpenAPI 동기화</h2>
         <p className="mt-2 text-sm text-slate-600">
@@ -325,6 +652,7 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
         title="기업정보 보강 (OpenDART)"
         description="회사명으로 OpenDART corp_code를 찾아 사업자등록번호(10자리)·법인등록번호·대표자·설립일·DART 코드를 보강합니다. 금융위원회/고용·산재보험 동기화 전에 먼저 실행하세요. (최대 500건)"
         endpoint="/admin/opendart/sync"
+        onFinished={refreshAdmin}
         defaultLimit={100}
         keys={[
           ["requested", "대상"],
@@ -339,6 +667,7 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
         title="기업기본정보 동기화 (금융위원회)"
         description="금융위원회 기업개요 조회로 대표자·설립일·법인등록번호·업종·종업원 수를 보강합니다. 스냅샷이 없는 회사만 대상으로 합니다. (최대 200건)"
         endpoint="/admin/profiles/sync"
+        onFinished={refreshAdmin}
         defaultLimit={100}
         keys={[
           ["requested", "대상"],
@@ -352,6 +681,7 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
         title="고용/산재보험 동기화 (근로복지공단)"
         description="사업자등록번호가 있는 회사의 고용보험·산재보험 사업장 현황(상시인원·사업장명·성립일)을 적재합니다. (최대 200건)"
         endpoint="/admin/employment-insurance/sync"
+        onFinished={refreshAdmin}
         defaultLimit={100}
         keys={[
           ["companies", "회사"],

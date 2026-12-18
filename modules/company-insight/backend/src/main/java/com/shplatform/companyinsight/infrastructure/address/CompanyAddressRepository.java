@@ -30,4 +30,10 @@ public interface CompanyAddressRepository extends JpaRepository<CompanyAddressEn
               AND (a.geocodeStatus IS NULL OR a.geocodeStatus IN ('PENDING', 'FAILED'))
             """)
     long countPendingGeocode();
+
+    @Query("""
+            SELECT COUNT(a) FROM CompanyAddressEntity a
+            WHERE a.latitude IS NOT NULL AND a.longitude IS NOT NULL
+            """)
+    long countGeocoded();
 }

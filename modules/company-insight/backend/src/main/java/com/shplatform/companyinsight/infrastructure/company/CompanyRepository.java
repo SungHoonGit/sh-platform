@@ -13,6 +13,18 @@ public interface CompanyRepository extends JpaRepository<CompanyEntity, Long> {
     List<CompanyEntity> findByBizNoIsNotNullOrderByIdAsc(Pageable pageable);
     List<CompanyEntity> findByCorpRegNoIsNotNullOrderByIdAsc(Pageable pageable);
 
+    @Query("SELECT COUNT(c) FROM CompanyEntity c WHERE c.bizNo IS NOT NULL AND LENGTH(TRIM(c.bizNo)) = 10")
+    long countWithTenDigitBizNo();
+
+    @Query("SELECT COUNT(c) FROM CompanyEntity c WHERE c.corpRegNo IS NOT NULL")
+    long countWithCorpRegNo();
+
+    @Query("SELECT COUNT(c) FROM CompanyEntity c WHERE c.dartCorpCode IS NOT NULL")
+    long countWithDartCorpCode();
+
+    @Query("SELECT COUNT(c) FROM CompanyEntity c WHERE c.representativeName IS NOT NULL")
+    long countWithRepresentative();
+
     /** OpenDART corp_code가 없는 회사를 조회한다. */
     @Query("""
             SELECT c FROM CompanyEntity c

@@ -1,6 +1,7 @@
 package com.shplatform.companyinsight.api.admin;
 
 import com.shplatform.common.dto.ApiResponse;
+import com.shplatform.companyinsight.domain.sync.SyncRunService;
 import com.shplatform.companyinsight.domain.fsc.FinanceService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -18,9 +19,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class FinanceAdminController {
 
     private final FinanceService financeService;
+    private final SyncRunService syncRunService;
 
-    public FinanceAdminController(FinanceService financeService) {
+    public FinanceAdminController(FinanceService financeService, SyncRunService syncRunService) {
         this.financeService = financeService;
+        this.syncRunService = syncRunService;
     }
 
     @PostMapping("/sync")
@@ -28,6 +31,9 @@ public class FinanceAdminController {
     public ResponseEntity<ApiResponse<FinanceService.SyncResult>> sync(
             @RequestParam("bizYear") String bizYear,
             @RequestParam(name = "limit", required = false, defaultValue = "50") int limit) {
-        return ResponseEntity.ok(ApiResponse.success(financeService.syncFinance(bizYear, limit)));
+        return ResponseEntity.ok(ApiResponse.success(syncRunService.execute("FSC_FINANCE", "API_SYNC",
+                () -> financeService.syncFinance(bizYear, limit),
+                r -> new SyncRunService.RunCounts(r.companies(), r.rows(), r.failed(),
+                        "bizYear=" + bizYear))));
     }
 }

@@ -28,7 +28,7 @@ public class SecurityConfig {
                     "/health",
                     "/actuator/health", "/actuator/info", "/actuator/prometheus", "/actuator/metrics",
                     "/", "/index.html", "/favicon.svg", "/assets/**",
-                    "/map", "/admin/nps", "/companies/**", "/api/v1/config/ui",
+                    "/map", "/admin", "/admin/nps", "/companies/**", "/api/v1/config/ui",
                     "/swagger-ui*", "/swagger-ui/**",
                     "/swagger-initializer.js", "/index.css",
                     "/favicon-32x32.png", "/favicon-16x16.png",

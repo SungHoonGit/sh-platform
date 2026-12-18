@@ -8,6 +8,7 @@ import com.shplatform.companyinsight.domain.nps.NpsImportService;
 import com.shplatform.companyinsight.domain.nts.NtsStatusService;
 import com.shplatform.companyinsight.domain.opendart.OpenDartProfileService;
 import java.time.Year;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -29,6 +30,7 @@ public class AutoSyncScheduler {
     private final FinanceService financeService;
     private final GeocodingService geocodingService;
     private final NpsImportService npsImportService;
+    private final SyncRunService syncRunService;
     private final int openDartLimit;
     private final int profileLimit;
     private final int ntsLimit;
@@ -46,6 +48,7 @@ public class AutoSyncScheduler {
             FinanceService financeService,
             GeocodingService geocodingService,
             NpsImportService npsImportService,
+            SyncRunService syncRunService,
             @Value("${company-insight.sync.opendart-limit:200}") int openDartLimit,
             @Value("${company-insight.sync.profile-limit:100}") int profileLimit,
             @Value("${company-insight.sync.nts-limit:2000}") int ntsLimit,
@@ -61,6 +64,7 @@ public class AutoSyncScheduler {
         this.financeService = financeService;
         this.geocodingService = geocodingService;
         this.npsImportService = npsImportService;
+        this.syncRunService = syncRunService;
         this.openDartLimit = openDartLimit;
         this.profileLimit = profileLimit;
         this.ntsLimit = ntsLimit;
@@ -74,35 +78,62 @@ public class AutoSyncScheduler {
     @Scheduled(cron = "${company-insight.sync.cron:0 0 3 * * *}", zone = "Asia/Seoul")
     public void runDaily() {
         log.info("auto sync start");
-        run("opendart", () -> {
-            if (openDartLimit > 0) openDartProfileService.syncProfiles(openDartLimit);
-        });
-        run("profile", () -> {
-            if (profileLimit > 0) companyProfileService.syncProfiles(profileLimit);
-        });
-        run("nts", () -> {
-            if (ntsLimit > 0) ntsStatusService.syncStatus(ntsLimit);
-        });
-        run("employment-insurance", () -> {
-            if (employmentLimit > 0) employmentInsuranceService.sync(employmentLimit);
-        });
-        run("finance", () -> {
-            if (financeLimit > 0) {
-                financeService.syncFinance(String.valueOf(Year.now().minusYears(1).getValue()), financeLimit);
-            }
-        });
-        run("geocode", () -> {
-            if (geocodeLimit > 0) geocodingService.geocodePending(geocodeLimit);
-        });
-        run("nps-history", () -> {
-            if (npsHistoryLimit > 0) npsImportService.importHistory(npsHistoryMonths, npsHistoryLimit);
-        });
+        if (openDartLimit > 0) {
+            run("opendart", "OPENDART", "API_SYNC", () -> {
+                var r = openDartProfileService.syncProfiles(openDartLimit);
+                return new SyncRunService.RunCounts(r.requested(), r.updated(), r.failed(),
+                        "matched=" + r.matched() + ", unmatched=" + r.unmatched());
+            });
+        }
+        if (profileLimit > 0) {
+            run("profile", "FSC_CORP_BASIC", "API_SYNC", () -> {
+                var r = companyProfileService.syncProfiles(profileLimit);
+                return new SyncRunService.RunCounts(r.requested(), r.matched(), r.failed(),
+                        "unmatched=" + r.unmatched());
+            });
+        }
+        if (ntsLimit > 0) {
+            run("nts", "NTS_BIZ_STATUS", "API_SYNC", () -> {
+                var r = ntsStatusService.syncStatus(ntsLimit);
+                return new SyncRunService.RunCounts(r.requested(), r.saved(), r.failed(),
+                        "unmatched=" + r.unmatched());
+            });
+        }
+        if (employmentLimit > 0) {
+            run("employment-insurance", "KCOMWEL", "API_SYNC", () -> {
+                var r = employmentInsuranceService.sync(employmentLimit);
+                return new SyncRunService.RunCounts(r.companies(), r.rows(), r.failed(),
+                        "unmatched=" + r.unmatched());
+            });
+        }
+        if (financeLimit > 0) {
+            String bizYear = String.valueOf(Year.now().minusYears(1).getValue());
+            run("finance", "FSC_FINANCE", "API_SYNC", () -> {
+                var r = financeService.syncFinance(bizYear, financeLimit);
+                return new SyncRunService.RunCounts(r.companies(), r.rows(), r.failed(),
+                        "bizYear=" + bizYear);
+            });
+        }
+        if (geocodeLimit > 0) {
+            run("geocode", "NAVER_GEOCODING", "GEOCODE", () -> {
+                var r = geocodingService.geocodePending(geocodeLimit);
+                return new SyncRunService.RunCounts(r.processed(), r.matched(), r.failed(),
+                        "remaining=" + r.remaining());
+            });
+        }
+        if (npsHistoryLimit > 0) {
+            run("nps-history", "NPS_OPENAPI", "HISTORY_SYNC", () -> {
+                var r = npsImportService.importHistory(npsHistoryMonths, npsHistoryLimit);
+                return new SyncRunService.RunCounts(r.total(), r.inserted(), r.failed(),
+                        "months=" + npsHistoryMonths + ", limit=" + npsHistoryLimit + ", skipped=" + r.skipped());
+            });
+        }
         log.info("auto sync done");
     }
 
-    private void run(String name, Runnable action) {
+    private void run(String name, String sourceCode, String runType, Supplier<SyncRunService.RunCounts> action) {
         try {
-            action.run();
+            syncRunService.execute(sourceCode, runType, action, c -> c);
         } catch (RuntimeException ex) {
             log.warn("auto sync {} failed: {}", name, ex.toString());
         }

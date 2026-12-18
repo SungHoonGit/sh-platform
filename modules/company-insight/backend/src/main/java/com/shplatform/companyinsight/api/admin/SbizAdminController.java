@@ -1,6 +1,7 @@
 package com.shplatform.companyinsight.api.admin;
 
 import com.shplatform.common.dto.ApiResponse;
+import com.shplatform.companyinsight.domain.sync.SyncRunService;
 import com.shplatform.companyinsight.domain.sbiz.SbizStoreService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -18,9 +19,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class SbizAdminController {
 
     private final SbizStoreService sbizStoreService;
+    private final SyncRunService syncRunService;
 
-    public SbizAdminController(SbizStoreService sbizStoreService) {
+    public SbizAdminController(SbizStoreService sbizStoreService, SyncRunService syncRunService) {
         this.sbizStoreService = sbizStoreService;
+        this.syncRunService = syncRunService;
     }
 
     @PostMapping("/sync")
@@ -31,7 +34,9 @@ public class SbizAdminController {
             @RequestParam("neLat") double neLat,
             @RequestParam("neLng") double neLng,
             @RequestParam(name = "maxRows", required = false, defaultValue = "1000") int maxRows) {
-        return ResponseEntity.ok(ApiResponse.success(
-                sbizStoreService.syncArea(swLat, swLng, neLat, neLng, maxRows)));
+        return ResponseEntity.ok(ApiResponse.success(syncRunService.execute("SBIZ_STORE", "API_SYNC",
+                () -> sbizStoreService.syncArea(swLat, swLng, neLat, neLng, maxRows),
+                r -> new SyncRunService.RunCounts(r.total(), r.inserted(), r.failed(),
+                        "updated=" + r.updated()))));
     }
 }

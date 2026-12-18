@@ -13,6 +13,15 @@ public interface NpsWorkplaceMonthlyRepository extends JpaRepository<NpsWorkplac
 
     Optional<NpsWorkplaceMonthlyEntity> findFirstByBizNoOrderByIdAsc(String bizNo);
 
+    @Query("SELECT COUNT(DISTINCT n.companyId) FROM NpsWorkplaceMonthlyEntity n WHERE n.companyId IS NOT NULL")
+    long countDistinctCompanies();
+
+    @Query("SELECT COUNT(DISTINCT n.referenceYyyymm) FROM NpsWorkplaceMonthlyEntity n")
+    long countDistinctMonths();
+
+    @Query("SELECT MAX(n.referenceYyyymm) FROM NpsWorkplaceMonthlyEntity n")
+    String findLatestReferenceYyyymm();
+
     /** 월별 이력이 부족한 회사(사업자번호)를 이력이 적은 순으로 조회한다. */
     @Query(value = """
             SELECT n.company_id, n.biz_no, COUNT(DISTINCT n.reference_yyyymm) AS month_count
