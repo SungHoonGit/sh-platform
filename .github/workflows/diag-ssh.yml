@@ -186,6 +186,20 @@ jobs:
             echo "-- new endpoint, single key header --"
             curl -s -o /tmp/geo3.json -w "http=%{http_code} bytes=%{size_download}\n" -H "x-ncp-apigw-api-key: $nsec" "https://maps.apigw.ntruss.com/map-geocode/v2/geocode?query=$eq2" || true
             head -c 300 /tmp/geo3.json; echo
+            echo "-- NPS top counts / address status --"
+            ( set -a; . /home/ubuntu/sh-platform/.env 2>/dev/null; set +a; MYSQL_PWD="${DB_PASS:-$DB_PASSWORD}" mysql -h "${DB_HOST:-10.0.0.39}" -u "${DB_USERNAME:-sh_user}" company_insight -e "
+              SELECT id, workplace_name, biz_no, employee_count, subscriber_count, new_join_count, lost_join_count, monthly_charge FROM nps_workplace_monthly ORDER BY subscriber_count DESC LIMIT 8;
+              SELECT geocode_status, COUNT(*) AS cnt FROM company_addresses GROUP BY geocode_status;
+              SELECT source_code, COUNT(*) AS cnt FROM source_snapshots GROUP BY source_code;
+              SELECT COUNT(*) AS insurance_rows FROM employment_insurance_status;
+              SELECT workplace_name, employee_count, subscriber_count, new_join_count, lost_join_count FROM nps_workplace_monthly WHERE workplace_name LIKE '%대신%' LIMIT 5;
+            " 2>&1 ) || true
+            echo "-- NPS cond filter test --"
+            curl -s -o /tmp/npscond.json -w "http=%{http_code} bytes=%{size_download}\n" "https://api.odcloud.kr/api/15083277/v1/$uddi?page=1&perPage=5&returnType=JSON&serviceKey=$ek&cond%5B%EC%82%AC%EC%97%85%EC%9E%90%EB%93%B1%EB%A1%9D%EB%B2%88%ED%98%B8%3A%3AEQ%5D=133850" || true
+            head -c 600 /tmp/npscond.json; echo
+            echo "-- NPS cond IN test --"
+            curl -s -o /tmp/npscond2.json -w "http=%{http_code} bytes=%{size_download}\n" "https://api.odcloud.kr/api/15083277/v1/$uddi?page=1&perPage=5&returnType=JSON&serviceKey=$ek&cond%5B%EC%82%AC%EC%97%85%EC%9E%90%EB%93%B1%EB%A1%9D%EB%B2%88%ED%98%B8%3A%3AIN%5D=133850,214815" || true
+            head -c 600 /tmp/npscond2.json; echo
             echo "-- OPENDART corpCode download test --"
             od2=$(grep -a "^OPENDART_API_KEY=" /home/ubuntu/sh-platform/.env 2>/dev/null | head -1 | cut -d= -f2-)
             curl -s -o /tmp/corpcode.zip -w "http=%{http_code} bytes=%{size_download}\n" "https://opendart.fss.or.kr/api/corpCode.xml?crtfc_key=$od2" || true
