@@ -155,6 +155,8 @@ jobs:
             mysql -h "$MYSQL_HOST" -u "$MYSQL_USER" sh_pass < docs/auth/ddl-menus-v1.sql
             # company-insight 메뉴 추가분 v2
             mysql -h "$MYSQL_HOST" -u "$MYSQL_USER" sh_pass < docs/auth/ddl-menus-v2.sql
+            # company-insight 관리자 메뉴를 대시보드(/admin)로 전환 v3
+            mysql -h "$MYSQL_HOST" -u "$MYSQL_USER" sh_pass < docs/auth/ddl-menus-v3.sql
 
             # company-insight schema (idempotent, non-blocking until DB/grant is ready)
             mysql -h "$MYSQL_HOST" -u "$MYSQL_USER" -e "CREATE DATABASE IF NOT EXISTS company_insight CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;" || echo "[WARN] company_insight DB create skipped (grant/db admin needed)"
