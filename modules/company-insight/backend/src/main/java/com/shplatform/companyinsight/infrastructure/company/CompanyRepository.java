@@ -150,10 +150,11 @@ public interface CompanyRepository extends JpaRepository<CompanyEntity, Long> {
     /**
      * 검색어·유형으로 좌표가 있는 회사를 조회한다(지도 마커용).
      *
-     * @return [company_id, display_name, latitude, longitude, address_text]
+     * @return [company_id, display_name, latitude, longitude, address_text, company_status, industry_name, employee_count]
      */
     @Query(value = """
-            SELECT c.id, c.display_name, a.latitude, a.longitude, a.address_text
+            SELECT c.id, c.display_name, a.latitude, a.longitude, a.address_text,
+                   c.company_status, c.industry_name, c.employee_count
             FROM company_addresses a
             JOIN companies c ON c.id = a.company_id
             WHERE a.latitude IS NOT NULL AND a.longitude IS NOT NULL
@@ -178,10 +179,11 @@ public interface CompanyRepository extends JpaRepository<CompanyEntity, Long> {
     /**
      * 지도 영역(bounding box) 내 좌표가 있는 회사 주소를 조회한다.
      *
-     * @return [company_id, display_name, latitude, longitude, address_text]
+     * @return [company_id, display_name, latitude, longitude, address_text, company_status, industry_name, employee_count]
      */
     @Query(value = """
-            SELECT c.id, c.display_name, a.latitude, a.longitude, a.address_text
+            SELECT c.id, c.display_name, a.latitude, a.longitude, a.address_text,
+                   c.company_status, c.industry_name, c.employee_count
             FROM company_addresses a
             JOIN companies c ON c.id = a.company_id
             WHERE a.latitude IS NOT NULL AND a.longitude IS NOT NULL

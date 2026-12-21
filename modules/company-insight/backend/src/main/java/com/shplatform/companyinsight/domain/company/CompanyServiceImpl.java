@@ -15,6 +15,7 @@ import com.shplatform.companyinsight.infrastructure.snapshot.SourceSnapshotRepos
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -93,12 +94,22 @@ public class CompanyServiceImpl implements CompanyService {
     }
 
     private CompanyMapPoint toMapPoint(Object[] r) {
+        String addressText = (String) r[4];
         return new CompanyMapPoint(
                 ((Number) r[0]).longValue(),
                 (String) r[1],
                 ((Number) r[2]).doubleValue(),
                 ((Number) r[3]).doubleValue(),
-                (String) r[4]);
+                addressText,
+                buildingKey(addressText),
+                (String) r[5],
+                (String) r[6],
+                r[7] == null ? null : ((Number) r[7]).intValue());
+    }
+
+    private String buildingKey(String addressText) {
+        if (addressText == null || addressText.isBlank()) return null;
+        return addressText.replaceAll("\\s+", "").toLowerCase(Locale.ROOT);
     }
 
     private String normalizeType(String type) {

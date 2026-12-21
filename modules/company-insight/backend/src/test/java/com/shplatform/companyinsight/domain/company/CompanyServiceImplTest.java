@@ -52,13 +52,15 @@ class CompanyServiceImplTest {
     void mapPointsMapsRowsAndClampsLimit() {
         when(companyRepository.findMapPoints(37.0, 126.0, 38.0, 128.0, 500))
                 .thenReturn(List.<Object[]>of(new Object[] {
-                        1L, "테스트회사", new BigDecimal("37.5000000"), new BigDecimal("127.0000000"), "서울시 중구"
+                        1L, "테스트회사", new BigDecimal("37.5000000"), new BigDecimal("127.0000000"), "서울시  중구",
+                        "ACTIVE", "소프트웨어", 120
                 }));
 
         List<CompanyService.CompanyMapPoint> points = service.mapPoints(37.0, 126.0, 38.0, 128.0, 1000);
 
         assertThat(points).containsExactly(
-                new CompanyService.CompanyMapPoint(1L, "테스트회사", 37.5, 127.0, "서울시 중구"));
+                new CompanyService.CompanyMapPoint(1L, "테스트회사", 37.5, 127.0, "서울시  중구", "서울시중구",
+                        "ACTIVE", "소프트웨어", 120));
     }
 
     @Test
@@ -98,13 +100,15 @@ class CompanyServiceImplTest {
     void searchMapPointsClampsLimitAndMapsRows() {
         when(companyRepository.searchMapPoints("삼성", "", "NAME", 500))
                 .thenReturn(List.<Object[]>of(new Object[] {
-                        1L, "삼성전자", new BigDecimal("37.5"), new BigDecimal("127.0"), "경기 수원시"
+                        1L, "삼성전자", new BigDecimal("37.5"), new BigDecimal("127.0"), "경기 수원시",
+                        "ACTIVE", "반도체", 5000
                 }));
 
         List<CompanyService.CompanyMapPoint> points = service.searchMapPoints("삼성", "name", 1000);
 
         assertThat(points).containsExactly(
-                new CompanyService.CompanyMapPoint(1L, "삼성전자", 37.5, 127.0, "경기 수원시"));
+                new CompanyService.CompanyMapPoint(1L, "삼성전자", 37.5, 127.0, "경기 수원시", "경기수원시",
+                        "ACTIVE", "반도체", 5000));
     }
 
     @Test
