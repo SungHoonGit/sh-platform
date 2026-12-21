@@ -5,6 +5,7 @@ import com.shplatform.companyinsight.infrastructure.address.CompanyAddressReposi
 import com.shplatform.companyinsight.infrastructure.company.CompanyEntity;
 import com.shplatform.companyinsight.infrastructure.company.CompanyRepository;
 import com.shplatform.companyinsight.infrastructure.nps.NpsApiClient;
+import com.shplatform.companyinsight.infrastructure.nps.NpsBulkWriter;
 import com.shplatform.companyinsight.infrastructure.nps.NpsWorkplaceMonthlyEntity;
 import com.shplatform.companyinsight.infrastructure.nps.NpsWorkplaceMonthlyRepository;
 import java.io.BufferedReader;
@@ -43,15 +44,18 @@ public class NpsImportServiceImpl implements NpsImportService {
     private final CompanyRepository companyRepository;
     private final CompanyAddressRepository addressRepository;
     private final NpsApiClient apiClient;
+    private final NpsBulkWriter bulkWriter;
 
     public NpsImportServiceImpl(NpsWorkplaceMonthlyRepository npsRepository,
                                 CompanyRepository companyRepository,
                                 CompanyAddressRepository addressRepository,
-                                NpsApiClient apiClient) {
+                                NpsApiClient apiClient,
+                                NpsBulkWriter bulkWriter) {
         this.npsRepository = npsRepository;
         this.companyRepository = companyRepository;
         this.addressRepository = addressRepository;
         this.apiClient = apiClient;
+        this.bulkWriter = bulkWriter;
     }
 
     @Override
@@ -186,6 +190,66 @@ public class NpsImportServiceImpl implements NpsImportService {
         log.info("NPS history import done months={} companies={} total={} inserted={} skipped={} failed={}",
                 monthsList.size(), candidates.size(), total, inserted, skipped, failed);
         return new ImportResult(total, inserted, skipped, failed);
+    }
+
+    @Override
+    public ImportResult importSnapshot(int maxRows) {
+        int target = maxRows > 0 ? maxRows : Integer.MAX_VALUE;
+        int perPage = maxRows > 0 ? Math.min(API_PER_PAGE, Math.max(1, maxRows)) : API_PER_PAGE;
+        String uddi = apiClient.resolveUddi();
+        int page = 1;
+        int total = 0;
+        int inserted = 0;
+        int skipped = 0;
+        int failed = 0;
+        int companiesCreated = 0;
+        int addressesCreated = 0;
+        while (total < target) {
+            NpsApiClient.PageResult result = fetchPageWithRetry(uddi, page, perPage);
+            if (result.rows().isEmpty()) break;
+            List<NpsApiClient.NpsRow> rows = result.rows();
+            int remaining = target - total;
+            if (rows.size() > remaining) rows = rows.subList(0, remaining);
+            total += rows.size();
+            try {
+                NpsBulkWriter.WriteResult written = bulkWriter.writePage(rows);
+                inserted += written.inserted();
+                skipped += written.skipped();
+                failed += written.failed();
+                companiesCreated += written.companiesCreated();
+                addressesCreated += written.addressesCreated();
+            } catch (RuntimeException ex) {
+                failed += rows.size();
+                log.warn("NPS snapshot page failed page={}: {}", page, ex.toString());
+            }
+            if (result.totalCount() > 0 && (long) page * perPage >= result.totalCount()) break;
+            if (rows.size() < perPage) break;
+            page++;
+        }
+        log.info("NPS snapshot import done uddi={} pages={} total={} inserted={} skipped={} failed={} "
+                        + "companiesCreated={} addressesCreated={}",
+                uddi, page, total, inserted, skipped, failed, companiesCreated, addressesCreated);
+        return new ImportResult(total, inserted, skipped, failed);
+    }
+
+    private NpsApiClient.PageResult fetchPageWithRetry(String uddi, int page, int perPage) {
+        RuntimeException last = null;
+        for (int attempt = 0; attempt < 3; attempt++) {
+            try {
+                return apiClient.fetchPage(uddi, page, perPage);
+            } catch (RuntimeException ex) {
+                last = ex;
+                if (attempt < 2) {
+                    try {
+                        Thread.sleep(500L * (attempt + 1));
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        throw ex;
+                    }
+                }
+            }
+        }
+        throw last;
     }
 
     private boolean saveRow(String bizNo, String name, String addressText, String postalCode,

@@ -13,6 +13,7 @@ import com.shplatform.companyinsight.infrastructure.address.CompanyAddressReposi
 import com.shplatform.companyinsight.infrastructure.company.CompanyEntity;
 import com.shplatform.companyinsight.infrastructure.company.CompanyRepository;
 import com.shplatform.companyinsight.infrastructure.nps.NpsApiClient;
+import com.shplatform.companyinsight.infrastructure.nps.NpsBulkWriter;
 import com.shplatform.companyinsight.infrastructure.nps.NpsWorkplaceMonthlyRepository;
 import java.util.List;
 import java.util.Optional;
@@ -36,6 +37,9 @@ class NpsImportServiceImplTest {
 
     @Mock
     private NpsApiClient apiClient;
+
+    @Mock
+    private NpsBulkWriter bulkWriter;
 
     @InjectMocks
     private NpsImportServiceImpl service;
@@ -88,5 +92,22 @@ class NpsImportServiceImplTest {
         verify(npsRepository).save(any());
         verify(addressRepository).save(any());
         verify(companyRepository, never()).save(any());
+    }
+
+    @Test
+    void importSnapshotWritesPagesThroughBulkWriter() {
+        when(apiClient.resolveUddi()).thenReturn("uddi:test");
+        List<NpsApiClient.NpsRow> rows = List.of(
+                new NpsApiClient.NpsRow("1208800767", "테스트상사", "서울시 중구 세종대로 1", "04524",
+                        10, 100000L, 1, 1, "202611", "uddi:test"));
+        when(apiClient.fetchPage("uddi:test", 1, 1000)).thenReturn(new NpsApiClient.PageResult(rows, 1));
+        when(bulkWriter.writePage(rows))
+                .thenReturn(new NpsBulkWriter.WriteResult(1, 1, 0, 0, 1, 1));
+
+        NpsImportService.ImportResult result = service.importSnapshot(0);
+
+        assertThat(result).isEqualTo(new NpsImportService.ImportResult(1, 1, 0, 0));
+        verify(bulkWriter).writePage(rows);
+        verify(npsRepository, never()).save(any());
     }
 }

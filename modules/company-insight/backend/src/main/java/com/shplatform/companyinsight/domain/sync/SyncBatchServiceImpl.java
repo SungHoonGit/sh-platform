@@ -28,6 +28,7 @@ public class SyncBatchServiceImpl implements SyncBatchService {
     private final SyncRunService syncRunService;
     private final int batchMaxRounds;
     private final List<Step> steps;
+    private final List<Step> fullRefreshSteps;
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final ExecutorService executor;
     private volatile BatchStatus state;
@@ -55,48 +56,61 @@ public class SyncBatchServiceImpl implements SyncBatchService {
         this.syncRunService = syncRunService;
         this.batchMaxRounds = Math.max(1, batchMaxRounds);
         this.steps = List.of(
-                new Step("OPENDART", "OpenDART 기업정보", "API_SYNC", openDartLimit,
+                new Step("OPENDART", "OpenDART 기업정보", "API_SYNC", openDartLimit, false,
                         limit -> {
                             var r = openDartProfileService.syncProfiles(limit);
                             return new ChunkResult(r.requested(), r.updated(), r.failed(),
                                     "matched=" + r.matched() + ", unmatched=" + r.unmatched());
                         }),
-                new Step("FSC_CORP_BASIC", "FSC 기업기본정보", "API_SYNC", profileLimit,
+                new Step("FSC_CORP_BASIC", "FSC 기업기본정보", "API_SYNC", profileLimit, false,
                         limit -> {
                             var r = companyProfileService.syncProfiles(limit);
                             return new ChunkResult(r.requested(), r.matched(), r.failed(),
                                     "unmatched=" + r.unmatched());
                         }),
-                new Step("NTS_BIZ_STATUS", "국세청 사업자상태", "API_SYNC", ntsLimit,
+                new Step("NTS_BIZ_STATUS", "국세청 사업자상태", "API_SYNC", ntsLimit, false,
                         limit -> {
                             var r = ntsStatusService.syncStatus(limit);
                             return new ChunkResult(r.requested(), r.saved(), r.failed(),
                                     "unmatched=" + r.unmatched());
                         }),
-                new Step("KCOMWEL", "고용/산재보험", "API_SYNC", employmentLimit,
+                new Step("KCOMWEL", "고용/산재보험", "API_SYNC", employmentLimit, false,
                         limit -> {
                             var r = employmentInsuranceService.sync(limit);
                             return new ChunkResult(r.companies(), r.rows(), r.failed(),
                                     "unmatched=" + r.unmatched());
                         }),
-                new Step("FSC_FINANCE", "FSC 재무제표", "API_SYNC", financeLimit,
+                new Step("FSC_FINANCE", "FSC 재무제표", "API_SYNC", financeLimit, false,
                         limit -> {
                             String bizYear = SyncStatusService.currentFinanceBizYear();
                             var r = financeService.syncFinance(bizYear, limit);
                             return new ChunkResult(r.companies(), r.rows(), r.failed(),
                                     "bizYear=" + bizYear);
                         }),
-                new Step("NAVER_GEOCODING", "주소 지오코딩", "GEOCODE", geocodeLimit,
+                new Step("NAVER_GEOCODING", "주소 지오코딩", "GEOCODE", geocodeLimit, false,
                         limit -> {
                             var r = geocodingService.geocodePending(limit);
                             return new ChunkResult(r.processed(), r.matched(), r.failed(),
                                     "remaining=" + r.remaining() + ", approximate=" + r.approximate());
                         }),
-                new Step("NPS_OPENAPI", "NPS 월별 이력", "HISTORY_SYNC", npsHistoryLimit,
+                new Step("NPS_OPENAPI", "NPS 월별 이력", "HISTORY_SYNC", npsHistoryLimit, false,
                         limit -> {
                             var r = npsImportService.importHistory(npsHistoryMonths, limit);
                             return new ChunkResult(r.total(), r.inserted(), r.failed(),
                                     "months=" + npsHistoryMonths + ", skipped=" + r.skipped());
+                        }));
+        this.fullRefreshSteps = List.of(
+                new Step("NPS_OPENAPI", "NPS 전국 스냅샷", "API_SYNC", 1, true,
+                        limit -> {
+                            var r = npsImportService.importSnapshot(0);
+                            return new ChunkResult(r.total(), r.inserted(), r.failed(),
+                                    "skipped=" + r.skipped());
+                        }),
+                new Step("NAVER_GEOCODING", "주소 지오코딩", "GEOCODE", geocodeLimit, false,
+                        limit -> {
+                            var r = geocodingService.geocodePending(limit);
+                            return new ChunkResult(r.processed(), r.matched(), r.failed(),
+                                    "remaining=" + r.remaining() + ", approximate=" + r.approximate());
                         }));
         this.executor = Executors.newSingleThreadExecutor(r -> {
             Thread thread = new Thread(r, "company-insight-sync-batch");
@@ -108,18 +122,27 @@ public class SyncBatchServiceImpl implements SyncBatchService {
 
     @Override
     public BatchStatus start() {
+        return start(steps, "일괄 동기화");
+    }
+
+    @Override
+    public BatchStatus startFullRefresh() {
+        return start(fullRefreshSteps, "전국 새로고침");
+    }
+
+    private BatchStatus start(List<Step> runSteps, String label) {
         if (!running.compareAndSet(false, true)) {
             throw new IllegalStateException("일괄 동기화가 이미 실행 중입니다.");
         }
-        BatchStatus initial = new BatchStatus(true, null, null, 0, steps.size(),
-                format(LocalDateTime.now()), null, "일괄 동기화 준비 중");
+        BatchStatus initial = new BatchStatus(true, null, null, 0, runSteps.size(),
+                format(LocalDateTime.now()), null, label + " 준비 중");
         state = initial;
         try {
-            executor.submit(this::runBatch);
+            executor.submit(() -> runBatch(runSteps, label));
         } catch (RuntimeException ex) {
             running.set(false);
-            state = new BatchStatus(false, null, null, 0, steps.size(),
-                    initial.startedAt(), format(LocalDateTime.now()), "일괄 동기화 시작 실패: " + ex.getMessage());
+            state = new BatchStatus(false, null, null, 0, runSteps.size(),
+                    initial.startedAt(), format(LocalDateTime.now()), label + " 시작 실패: " + ex.getMessage());
             throw ex;
         }
         return initial;
@@ -131,16 +154,22 @@ public class SyncBatchServiceImpl implements SyncBatchService {
     }
 
     void runBatch() {
+        runBatch(steps, "일괄 동기화");
+    }
+
+    private void runBatch(List<Step> runSteps, String label) {
         LocalDateTime started = LocalDateTime.now();
-        int totalSteps = steps.size();
+        int totalSteps = runSteps.size();
         int completed = 0;
         int failedStages = 0;
         try {
-            for (Step step : steps) {
+            for (Step step : runSteps) {
                 state = new BatchStatus(true, step.sourceCode(), step.label(), completed, totalSteps,
                         format(started), null, "실행 중: " + step.label());
                 try {
-                    if (step.chunkLimit() > 0) {
+                    if (step.singleRun()) {
+                        runSingle(step);
+                    } else if (step.chunkLimit() > 0) {
                         runStage(step);
                     }
                 } catch (RuntimeException ex) {
@@ -151,14 +180,20 @@ public class SyncBatchServiceImpl implements SyncBatchService {
             }
             state = new BatchStatus(false, null, null, completed, totalSteps,
                     format(started), format(LocalDateTime.now()),
-                    failedStages > 0 ? "일괄 동기화 완료 (실패 " + failedStages + "단계)" : "일괄 동기화 완료");
+                    failedStages > 0 ? label + " 완료 (실패 " + failedStages + "단계)" : label + " 완료");
         } catch (RuntimeException ex) {
             state = new BatchStatus(false, null, null, completed, totalSteps,
-                    format(started), format(LocalDateTime.now()), "일괄 동기화 오류: " + ex.getMessage());
+                    format(started), format(LocalDateTime.now()), label + " 오류: " + ex.getMessage());
             log.warn("batch sync failed: {}", ex.toString());
         } finally {
             running.set(false);
         }
+    }
+
+    private void runSingle(Step step) {
+        syncRunService.execute(step.sourceCode(), step.runType(),
+                () -> step.action().apply(1),
+                r -> new SyncRunService.RunCounts(r.total(), r.success(), r.fail(), r.detail()));
     }
 
     private void runStage(Step step) {
@@ -207,7 +242,7 @@ public class SyncBatchServiceImpl implements SyncBatchService {
     }
 
     private record Step(String sourceCode, String label, String runType, int chunkLimit,
-                        IntFunction<ChunkResult> action) {}
+                        boolean singleRun, IntFunction<ChunkResult> action) {}
 
     private record ChunkResult(int total, int success, int fail, String detail) {}
 

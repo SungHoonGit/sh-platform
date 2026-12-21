@@ -40,4 +40,15 @@ public class SyncBatchAdminController {
                     .body(ApiResponse.error("BATCH_RUNNING", ex.getMessage()));
         }
     }
+
+    @PostMapping("/batch/full-refresh")
+    @Operation(summary = "Start full NPS snapshot import and geocoding refresh")
+    public ResponseEntity<ApiResponse<SyncBatchService.BatchStatus>> startFullRefresh() {
+        try {
+            return ResponseEntity.accepted().body(ApiResponse.success(syncBatchService.startFullRefresh()));
+        } catch (IllegalStateException ex) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(ApiResponse.error("BATCH_RUNNING", ex.getMessage()));
+        }
+    }
 }

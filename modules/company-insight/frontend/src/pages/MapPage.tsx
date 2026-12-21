@@ -171,6 +171,8 @@ export default function MapPage() {
   const appliedRef = useRef<AppliedSearch>(readSearch());
   const selectedBuildingRef = useRef<string | null>(initialHash.building ?? null);
   const selectedCompanyIdRef = useRef<number | null>(initialHash.company ?? null);
+  const viewportSeqRef = useRef(0);
+  const searchSeqRef = useRef(0);
 
   const [clientId, setClientId] = useState("");
   const [configLoading, setConfigLoading] = useState(true);
@@ -182,6 +184,7 @@ export default function MapPage() {
   const [type, setType] = useState<SearchType>(applied.type);
   const [selectedBuilding, setSelectedBuilding] = useState<string | null>(initialHash.building ?? null);
   const [selectedCompanyId, setSelectedCompanyId] = useState<number | null>(initialHash.company ?? null);
+  const [viewportLimited, setViewportLimited] = useState(false);
 
   useEffect(() => {
     appliedRef.current = applied;
@@ -317,6 +320,8 @@ export default function MapPage() {
   const loadViewport = useCallback(async () => {
     const map = mapRef.current;
     if (!map) return;
+    const seq = ++viewportSeqRef.current;
+    searchSeqRef.current++;
     const bounds = map.getBounds();
     const sw = bounds.getMin();
     const ne = bounds.getMax();
@@ -324,22 +329,31 @@ export default function MapPage() {
       const data = await apiGet<MapPoint[]>(
         `/companies/map?swLat=${sw.lat()}&swLng=${sw.lng()}&neLat=${ne.lat()}&neLng=${ne.lng()}&limit=${MAP_POINT_LIMIT}`,
       );
-      renderPoints(Array.isArray(data) ? data : [], false);
+      if (seq !== viewportSeqRef.current || appliedRef.current.q) return;
+      const rows = Array.isArray(data) ? data : [];
+      setViewportLimited(rows.length >= MAP_POINT_LIMIT);
+      renderPoints(rows, false);
       setStatus("");
     } catch {
+      if (seq !== viewportSeqRef.current) return;
       setStatus("지도 데이터를 불러오지 못했습니다.");
     }
   }, [renderPoints]);
 
   const loadSearch = useCallback(
     async (keyword: string, searchType: SearchType) => {
+      const seq = ++searchSeqRef.current;
+      viewportSeqRef.current++;
       try {
         const data = await apiGet<MapPoint[]>(
           `/companies/map/search?q=${encodeURIComponent(keyword)}&type=${searchType}&limit=${MAP_POINT_LIMIT}`,
         );
+        if (seq !== searchSeqRef.current) return;
+        setViewportLimited(false);
         renderPoints(Array.isArray(data) ? data : [], true);
         setStatus("");
       } catch {
+        if (seq !== searchSeqRef.current) return;
         setStatus("검색 결과를 불러오지 못했습니다.");
       }
     },
@@ -500,9 +514,20 @@ export default function MapPage() {
           </form>
 
           <div className="mt-3 flex items-center justify-between text-xs text-slate-500">
-            <span>{applied.q ? `"${applied.q}" 검색 결과` : "현재 지도 영역"}</span>
+            <span>
+              {applied.q
+                ? `"${applied.q}" 검색 결과`
+                : `현재 지도 영역 · 최대 ${MAP_POINT_LIMIT.toLocaleString()}건`}
+            </span>
             <span>{points.length}개 표시</span>
           </div>
+
+          {!applied.q && viewportLimited ? (
+            <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800">
+              표시 상한 {MAP_POINT_LIMIT.toLocaleString()}건에 도달했습니다. 지도를 확대하면 해당 영역의 회사를 더 정확히 볼 수
+              있습니다.
+            </div>
+          ) : null}
 
           {selectedBuilding ? (
             <div className="mt-2 rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-xs text-teal-900">

@@ -28,5 +28,13 @@ public interface NpsImportService {
      */
     ImportResult importHistory(int months, int companyLimit);
 
+    /**
+     * 국민연금 최신 월별 스냅샷 전체를 페이지 단위로 적재한다(멱등).
+     *
+     * @param maxRows 최대 적재 건수(0 이하이면 전체)
+     * @return 적재 결과 요약
+     */
+    ImportResult importSnapshot(int maxRows);
+
     record ImportResult(int total, int inserted, int skipped, int failed) {}
 }

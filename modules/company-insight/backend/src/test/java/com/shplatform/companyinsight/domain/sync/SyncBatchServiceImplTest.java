@@ -98,6 +98,27 @@ class SyncBatchServiceImplTest {
         assertThat(service.status().completedSteps()).isEqualTo(7);
     }
 
+    @Test
+    void fullRefreshImportsSnapshotAndRunsGeocode() throws Exception {
+        when(nps.importSnapshot(0)).thenReturn(new NpsImportService.ImportResult(10, 8, 2, 0));
+        when(statuses.pendingCount("NAVER_GEOCODING")).thenReturn(0L);
+        stubRuns();
+
+        SyncBatchServiceImpl service = service(10, 5);
+        SyncBatchService.BatchStatus started = service.startFullRefresh();
+
+        assertThat(started.running()).isTrue();
+        long deadline = System.currentTimeMillis() + 5000;
+        while (service.status().running() && System.currentTimeMillis() < deadline) {
+            Thread.sleep(10);
+        }
+        assertThat(service.status().running()).isFalse();
+        assertThat(service.status().completedSteps()).isEqualTo(2);
+        assertThat(service.status().totalSteps()).isEqualTo(2);
+        verify(nps).importSnapshot(0);
+        verify(runs, times(2)).execute(anyString(), anyString(), any(), any());
+    }
+
     private void stubRuns() {
         when(runs.execute(anyString(), anyString(), any(), any())).thenAnswer(inv -> {
             Supplier<?> action = inv.getArgument(2);
