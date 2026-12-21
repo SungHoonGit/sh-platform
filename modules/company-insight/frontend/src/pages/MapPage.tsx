@@ -13,6 +13,9 @@ const SEARCH_TYPES: { value: SearchType; label: string }[] = [
 ];
 
 const SEARCH_TYPE_VALUES = SEARCH_TYPES.map((option) => option.value);
+const MAP_POINT_LIMIT = 500;
+const CLUSTER_GRID_SIZE = 64;
+const CLUSTER_MAX_ZOOM = 15;
 
 interface NaverLatLng {
   lat(): number;
@@ -22,8 +25,18 @@ interface NaverBounds {
   getMin(): NaverLatLng;
   getMax(): NaverLatLng;
 }
+interface NaverPoint {
+  x: number;
+  y: number;
+}
+interface NaverProjection {
+  fromCoordToOffset(position: unknown): NaverPoint;
+}
 interface NaverMapInstance {
   getBounds(): NaverBounds;
+  getZoom(): number;
+  getProjection(): NaverProjection;
+  morph(position: unknown, zoom: number): void;
   setCenter(position: unknown): void;
   setZoom(level: number): void;
 }
@@ -34,7 +47,9 @@ interface NaverMapsApi {
   maps: {
     Map: new (el: HTMLElement, opts: Record<string, unknown>) => NaverMapInstance;
     LatLng: new (lat: number, lng: number) => unknown;
-    Marker: new (opts: { position: unknown; map: unknown; title?: string }) => NaverMarker;
+    Point: new (x: number, y: number) => unknown;
+    Size: new (width: number, height: number) => unknown;
+    Marker: new (opts: { position: unknown; map?: unknown | null; title?: string; icon?: unknown }) => NaverMarker;
     Event: { addListener(target: unknown, event: string, listener: () => void): void };
   };
 }
@@ -52,6 +67,10 @@ function readSearch(): AppliedSearch {
   const raw = (params.get("type") ?? "ALL").toUpperCase();
   const type = SEARCH_TYPE_VALUES.includes(raw as SearchType) ? (raw as SearchType) : "ALL";
   return { q: (params.get("q") ?? "").trim(), type };
+}
+
+function clusterIcon(count: number): string {
+  return `<div style="cursor:pointer;display:flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:9999px;background:#0f172a;color:#fff;font-size:12px;font-weight:700;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,0.3)">${count}</div>`;
 }
 
 let sdkPromise: Promise<NaverMapsApi> | null = null;
@@ -76,6 +95,7 @@ export default function MapPage() {
   const mapRef = useRef<NaverMapInstance | null>(null);
   const mapsRef = useRef<NaverMapsApi["maps"] | null>(null);
   const markersRef = useRef<NaverMarker[]>([]);
+  const pointsRef = useRef<MapPoint[]>([]);
   const appliedRef = useRef<AppliedSearch>(readSearch());
 
   const [clientId, setClientId] = useState("");
@@ -114,14 +134,49 @@ export default function MapPage() {
     if (!maps || !map) return;
 
     markersRef.current.forEach((marker) => marker.setMap(null));
-    markersRef.current = next.map((point) => {
+    markersRef.current = [];
+    pointsRef.current = next;
+
+    const zoom = map.getZoom();
+    const groups = new Map<string, MapPoint[]>();
+    next.forEach((point, index) => {
+      let key = `p:${index}`;
+      if (zoom <= CLUSTER_MAX_ZOOM) {
+        const offset = map.getProjection().fromCoordToOffset(new maps.LatLng(point.latitude, point.longitude));
+        key = `${Math.floor(offset.x / CLUSTER_GRID_SIZE)}:${Math.floor(offset.y / CLUSTER_GRID_SIZE)}`;
+      }
+      const group = groups.get(key);
+      if (group) group.push(point);
+      else groups.set(key, [point]);
+    });
+
+    markersRef.current = Array.from(groups.values()).map((group) => {
+      if (group.length === 1) {
+        const point = group[0];
+        const marker = new maps.Marker({
+          position: new maps.LatLng(point.latitude, point.longitude),
+          map,
+          title: point.displayName,
+        });
+        maps.Event.addListener(marker, "click", () => {
+          window.location.href = `/company/companies/${point.companyId}`;
+        });
+        return marker;
+      }
+
+      const latitude = group.reduce((sum, point) => sum + point.latitude, 0) / group.length;
+      const longitude = group.reduce((sum, point) => sum + point.longitude, 0) / group.length;
       const marker = new maps.Marker({
-        position: new maps.LatLng(point.latitude, point.longitude),
+        position: new maps.LatLng(latitude, longitude),
         map,
-        title: point.displayName,
+        icon: {
+          content: clusterIcon(group.length),
+          size: new maps.Size(40, 40),
+          anchor: new maps.Point(20, 20),
+        },
       });
       maps.Event.addListener(marker, "click", () => {
-        window.location.href = `/company/companies/${point.companyId}`;
+        map.morph(new maps.LatLng(latitude, longitude), Math.min(zoom + 1, 18));
       });
       return marker;
     });
@@ -141,7 +196,7 @@ export default function MapPage() {
     const ne = bounds.getMax();
     try {
       const data = await apiGet<MapPoint[]>(
-        `/companies/map?swLat=${sw.lat()}&swLng=${sw.lng()}&neLat=${ne.lat()}&neLng=${ne.lng()}&limit=200`,
+        `/companies/map?swLat=${sw.lat()}&swLng=${sw.lng()}&neLat=${ne.lat()}&neLng=${ne.lng()}&limit=${MAP_POINT_LIMIT}`,
       );
       renderPoints(Array.isArray(data) ? data : [], false);
       setStatus("");
@@ -154,7 +209,7 @@ export default function MapPage() {
     async (keyword: string, searchType: SearchType) => {
       try {
         const data = await apiGet<MapPoint[]>(
-          `/companies/map/search?q=${encodeURIComponent(keyword)}&type=${searchType}&limit=200`,
+          `/companies/map/search?q=${encodeURIComponent(keyword)}&type=${searchType}&limit=${MAP_POINT_LIMIT}`,
         );
         renderPoints(Array.isArray(data) ? data : [], true);
         setStatus("");
@@ -189,7 +244,11 @@ export default function MapPage() {
       setMapReady(true);
 
       maps.Event.addListener(map, "idle", () => {
-        if (!appliedRef.current.q) void loadViewport();
+        if (appliedRef.current.q) {
+          renderPoints(pointsRef.current, false);
+        } else {
+          void loadViewport();
+        }
       });
     })();
 
@@ -197,11 +256,12 @@ export default function MapPage() {
       alive = false;
       markersRef.current.forEach((marker) => marker.setMap(null));
       markersRef.current = [];
+      pointsRef.current = [];
       mapRef.current = null;
       mapsRef.current = null;
       setMapReady(false);
     };
-  }, [clientId, configLoading, loadViewport]);
+  }, [clientId, configLoading, loadViewport, renderPoints]);
 
   useEffect(() => {
     if (!mapReady) return;
@@ -247,8 +307,8 @@ export default function MapPage() {
         <span className="text-sm text-slate-500">{clientId ? `${points.length}개 표시` : ""}</span>
       </div>
       <p className="mt-2 text-sm text-slate-600">
-        회사명·사업자번호·주소·업종으로 검색하거나 현재 지도 영역의 회사를 확인할 수 있습니다. (주소 지오코딩/적재 후
-        마커가 표시됩니다)
+        회사명·사업자번호·주소·업종으로 검색하거나 현재 지도 영역의 회사를 확인할 수 있습니다. 인접 마커는
+        클러스터로 묶여 표시되며, 확대하면 개별 마커로 표시됩니다.
       </p>
 
       <div className="mt-4 flex flex-col gap-4 lg:flex-row">
