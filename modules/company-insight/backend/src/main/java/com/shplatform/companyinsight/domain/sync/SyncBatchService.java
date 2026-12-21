@@ -36,5 +36,9 @@ public interface SyncBatchService {
             int totalSteps,
             String startedAt,
             String endedAt,
-            String message) {}
+            String message,
+            long processed,
+            long total,
+            String unit,
+            String detail) {}
 }

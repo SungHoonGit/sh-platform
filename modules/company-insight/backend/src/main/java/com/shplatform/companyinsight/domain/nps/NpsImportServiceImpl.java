@@ -1,5 +1,6 @@
 package com.shplatform.companyinsight.domain.nps;
 
+import com.shplatform.companyinsight.domain.sync.SyncProgressListener;
 import com.shplatform.companyinsight.infrastructure.address.CompanyAddressEntity;
 import com.shplatform.companyinsight.infrastructure.address.CompanyAddressRepository;
 import com.shplatform.companyinsight.infrastructure.company.CompanyEntity;
@@ -194,6 +195,11 @@ public class NpsImportServiceImpl implements NpsImportService {
 
     @Override
     public ImportResult importSnapshot(int maxRows) {
+        return importSnapshot(maxRows, null);
+    }
+
+    @Override
+    public ImportResult importSnapshot(int maxRows, SyncProgressListener listener) {
         int target = maxRows > 0 ? maxRows : Integer.MAX_VALUE;
         int perPage = maxRows > 0 ? Math.min(API_PER_PAGE, Math.max(1, maxRows)) : API_PER_PAGE;
         String uddi = apiClient.resolveUddi();
@@ -204,9 +210,16 @@ public class NpsImportServiceImpl implements NpsImportService {
         int failed = 0;
         int companiesCreated = 0;
         int addressesCreated = 0;
+        long effectiveTotal = 0;
         while (total < target) {
             NpsApiClient.PageResult result = fetchPageWithRetry(uddi, page, perPage);
             if (result.rows().isEmpty()) break;
+            if (result.totalCount() > 0) {
+                effectiveTotal = result.totalCount();
+                if (target != Integer.MAX_VALUE) {
+                    effectiveTotal = Math.min(effectiveTotal, target);
+                }
+            }
             List<NpsApiClient.NpsRow> rows = result.rows();
             int remaining = target - total;
             if (rows.size() > remaining) rows = rows.subList(0, remaining);
@@ -222,6 +235,13 @@ public class NpsImportServiceImpl implements NpsImportService {
                 failed += rows.size();
                 log.warn("NPS snapshot page failed page={}: {}", page, ex.toString());
             }
+            String detail = "page=" + page + ", inserted=" + inserted
+                    + ", skipped=" + skipped + ", failed=" + failed;
+            notifyProgress(listener, total, effectiveTotal, detail);
+            if (page == 1 || page % 10 == 0) {
+                log.info("NPS snapshot progress page={} processed={}/{} inserted={} skipped={} failed={}",
+                        page, total, effectiveTotal, inserted, skipped, failed);
+            }
             if (result.totalCount() > 0 && (long) page * perPage >= result.totalCount()) break;
             if (rows.size() < perPage) break;
             page++;
@@ -230,6 +250,15 @@ public class NpsImportServiceImpl implements NpsImportService {
                         + "companiesCreated={} addressesCreated={}",
                 uddi, page, total, inserted, skipped, failed, companiesCreated, addressesCreated);
         return new ImportResult(total, inserted, skipped, failed);
+    }
+
+    private void notifyProgress(SyncProgressListener listener, long processed, long total, String detail) {
+        if (listener == null) return;
+        try {
+            listener.update(processed, total, detail);
+        } catch (RuntimeException ex) {
+            log.debug("NPS progress listener failed: {}", ex.toString());
+        }
     }
 
     private NpsApiClient.PageResult fetchPageWithRetry(String uddi, int page, int perPage) {

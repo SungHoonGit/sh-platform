@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import com.shplatform.companyinsight.infrastructure.address.CompanyAddressEntity;
 import com.shplatform.companyinsight.infrastructure.address.CompanyAddressRepository;
 import com.shplatform.companyinsight.infrastructure.geocode.NaverGeocodingClient;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -44,9 +45,12 @@ class GeocodingServiceImplTest {
         when(client.geocode(none.getAddressText())).thenReturn(Optional.empty());
         when(addressRepository.countPendingGeocode()).thenReturn(0L);
 
-        GeocodingService.Result result = service.geocodePending(10);
+        List<String> events = new ArrayList<>();
+        GeocodingService.Result result = service.geocodePending(10, (processed, total, detail) ->
+                events.add(processed + "/" + total + "/" + detail));
 
         assertThat(result).isEqualTo(new GeocodingService.Result(2, 1, 1, 0, 0));
+        assertThat(events).contains("1/0/matched=1, failed=0", "2/0/matched=1, failed=1");
         assertThat(ok.getGeocodeStatus()).isEqualTo("MATCHED");
         assertThat(ok.getLatitude()).isEqualByComparingTo("37.5");
         assertThat(ok.getLongitude()).isEqualByComparingTo("127.0");

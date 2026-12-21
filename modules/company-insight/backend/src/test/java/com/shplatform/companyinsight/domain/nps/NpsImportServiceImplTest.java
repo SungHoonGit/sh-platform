@@ -15,6 +15,7 @@ import com.shplatform.companyinsight.infrastructure.company.CompanyRepository;
 import com.shplatform.companyinsight.infrastructure.nps.NpsApiClient;
 import com.shplatform.companyinsight.infrastructure.nps.NpsBulkWriter;
 import com.shplatform.companyinsight.infrastructure.nps.NpsWorkplaceMonthlyRepository;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -104,9 +105,12 @@ class NpsImportServiceImplTest {
         when(bulkWriter.writePage(rows))
                 .thenReturn(new NpsBulkWriter.WriteResult(1, 1, 0, 0, 1, 1));
 
-        NpsImportService.ImportResult result = service.importSnapshot(0);
+        List<String> events = new ArrayList<>();
+        NpsImportService.ImportResult result = service.importSnapshot(0, (processed, total, detail) ->
+                events.add(processed + "/" + total + "/" + detail));
 
         assertThat(result).isEqualTo(new NpsImportService.ImportResult(1, 1, 0, 0));
+        assertThat(events).containsExactly("1/1/page=1, inserted=1, skipped=0, failed=0");
         verify(bulkWriter).writePage(rows);
         verify(npsRepository, never()).save(any());
     }

@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { apiGet, apiPost } from "../api/client";
+import { progressPercent, useSyncProgress } from "../contexts/SyncProgressContext";
 
 type ImportResult = { total: number; inserted: number; skipped: number; failed: number };
 type GeocodeResult = { processed: number; matched: number; failed: number; remaining: number; approximate: number };
@@ -51,16 +52,6 @@ type SyncStatus = {
   pendingCount: number;
   totalCount: number;
   lastRun?: LastRun | null;
-};
-type BatchStatus = {
-  running: boolean;
-  currentSource?: string | null;
-  currentLabel?: string | null;
-  completedSteps: number;
-  totalSteps: number;
-  startedAt?: string | null;
-  endedAt?: string | null;
-  message?: string | null;
 };
 type DashboardResponse = {
   summary: DashboardSummary;
@@ -195,9 +186,11 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
   const [runQuery, setRunQuery] = useState("");
   const [runPage, setRunPage] = useState(0);
   const [runsVersion, setRunsVersion] = useState(0);
-  const [batchStatus, setBatchStatus] = useState<BatchStatus | null>(null);
+  const { status: batchStatus, startBatch: startBatchRequest, startFullRefresh: startFullRefreshRequest } =
+    useSyncProgress();
   const [batchStarting, setBatchStarting] = useState(false);
   const [batchError, setBatchError] = useState("");
+  const wasBatchRunning = useRef(false);
 
   const loadDashboard = useCallback(async () => {
     try {
@@ -218,35 +211,17 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
   }, [isAdmin, loadDashboard]);
 
   useEffect(() => {
-    if (!isAdmin) return;
-    let alive = true;
-    apiGet<BatchStatus>("/admin/sync/batch")
-      .then((res) => {
-        if (alive) setBatchStatus(res);
-      })
-      .catch(() => {
-        // initial status is optional
-      });
-    return () => {
-      alive = false;
-    };
-  }, [isAdmin]);
-
-  useEffect(() => {
     if (!isAdmin || !batchStatus?.running) return;
     const timer = window.setInterval(() => {
-      apiGet<BatchStatus>("/admin/sync/batch")
-        .then((res) => {
-          setBatchStatus(res);
-          if (res.running) void loadDashboard();
-          else refreshAdmin();
-        })
-        .catch(() => {
-          // keep last known status
-        });
+      void loadDashboard();
     }, 2000);
     return () => window.clearInterval(timer);
-  }, [isAdmin, batchStatus?.running, loadDashboard, refreshAdmin]);
+  }, [isAdmin, batchStatus?.running, loadDashboard]);
+
+  useEffect(() => {
+    if (wasBatchRunning.current && batchStatus && !batchStatus.running) refreshAdmin();
+    wasBatchRunning.current = Boolean(batchStatus?.running);
+  }, [batchStatus, refreshAdmin]);
 
   useEffect(() => {
     if (!isAdmin) return;
@@ -353,8 +328,7 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
     setBatchStarting(true);
     setBatchError("");
     try {
-      const res = await apiPost<BatchStatus>("/admin/sync/batch", {});
-      setBatchStatus(res);
+      await startBatchRequest();
     } catch (err) {
       setBatchError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -366,8 +340,7 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
     setBatchStarting(true);
     setBatchError("");
     try {
-      const res = await apiPost<BatchStatus>("/admin/sync/batch/full-refresh", {});
-      setBatchStatus(res);
+      await startFullRefreshRequest();
     } catch (err) {
       setBatchError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -378,9 +351,7 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
   const summary = dashboard?.summary;
   const syncStatuses = dashboard?.syncStatuses ?? [];
   const batchRunning = Boolean(batchStatus?.running);
-  const batchPercent = batchStatus?.totalSteps
-    ? Math.round((batchStatus.completedSteps / batchStatus.totalSteps) * 100)
-    : 0;
+  const batchPercent = progressPercent(batchStatus);
   const totalPages = Math.max(1, Math.ceil(runsTotal / 20));
 
   return (
@@ -407,7 +378,7 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
               disabled={batchRunning || batchStarting}
               className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
             >
-              {batchRunning ? "새로고침 실행 중..." : "전국 스냅샷 새로고침"}
+              {batchRunning ? `새로고침 실행 중... ${batchPercent}%` : "전국 스냅샷 새로고침"}
             </button>
             <button
               type="button"
@@ -415,7 +386,7 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
               disabled={batchRunning || batchStarting}
               className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
             >
-              {batchRunning ? "일괄 동기화 실행 중..." : batchStarting ? "시작 중..." : "전체 일괄 동기화"}
+              {batchRunning ? `일괄 동기화 실행 중... ${batchPercent}%` : batchStarting ? "시작 중..." : "전체 일괄 동기화"}
             </button>
           </div>
         </div>
@@ -431,12 +402,25 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
               <span>{batchStatus.message}</span>
             </div>
             {batchRunning ? (
-              <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100">
-                <div
-                  className="h-full rounded-full bg-emerald-500 transition-all"
-                  style={{ width: `${batchPercent}%` }}
-                />
-              </div>
+              <>
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-500">
+                  <span>
+                    {batchStatus.total && batchStatus.total > 0
+                      ? `${(batchStatus.processed ?? 0).toLocaleString()} / ${batchStatus.total.toLocaleString()} ${batchStatus.unit || "건"}`
+                      : `${(batchStatus.processed ?? 0).toLocaleString()} ${batchStatus.unit || "건"}`}
+                  </span>
+                  <span>{batchPercent}%</span>
+                </div>
+                <div className="mt-1 h-2 overflow-hidden rounded-full bg-slate-100">
+                  <div
+                    className="h-full rounded-full bg-emerald-500 transition-all"
+                    style={{ width: `${batchPercent}%` }}
+                  />
+                </div>
+                {batchStatus.detail ? (
+                  <div className="mt-1 text-[11px] text-slate-400">{batchStatus.detail}</div>
+                ) : null}
+              </>
             ) : null}
           </div>
         ) : null}

@@ -1,5 +1,6 @@
 package com.shplatform.companyinsight.domain.geocode;
 
+import com.shplatform.companyinsight.domain.sync.SyncProgressListener;
 import com.shplatform.companyinsight.infrastructure.address.CompanyAddressEntity;
 import com.shplatform.companyinsight.infrastructure.address.CompanyAddressRepository;
 import com.shplatform.companyinsight.infrastructure.geocode.NaverGeocodingClient;
@@ -39,6 +40,11 @@ public class GeocodingServiceImpl implements GeocodingService {
 
     @Override
     public Result geocodePending(int limit) {
+        return geocodePending(limit, null);
+    }
+
+    @Override
+    public Result geocodePending(int limit, SyncProgressListener listener) {
         int size = Math.max(1, Math.min(limit, MAX_LIMIT));
         List<CompanyAddressEntity> rows = addressRepository.findPendingGeocode(PageRequest.of(0, size));
         int processed = 0;
@@ -70,6 +76,7 @@ public class GeocodingServiceImpl implements GeocodingService {
                 }
             }
             addressRepository.save(row);
+            notifyProgress(listener, processed, "matched=" + matched + ", failed=" + failed);
             if (i < rows.size() - 1 && !sleep()) {
                 break;
             }
@@ -77,7 +84,18 @@ public class GeocodingServiceImpl implements GeocodingService {
         long remaining = addressRepository.countPendingGeocode();
         log.info("Geocode batch done processed={} matched={} approximate={} failed={} remaining={}",
                 processed, matched, approximate, failed, remaining);
+        notifyProgress(listener, processed,
+                "matched=" + matched + ", failed=" + failed + ", remaining=" + remaining);
         return new Result(processed, matched, failed, remaining, approximate);
+    }
+
+    private void notifyProgress(SyncProgressListener listener, int processed, String detail) {
+        if (listener == null) return;
+        try {
+            listener.update(processed, 0, detail);
+        } catch (RuntimeException ex) {
+            log.debug("Geocode progress listener failed: {}", ex.toString());
+        }
     }
 
     private BigDecimal scale(double value) {

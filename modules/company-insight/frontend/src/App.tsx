@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { AppShell, toSubnavItems, toDrawerSections, useAppMenu } from "@sh-platform/shell";
 import AuthGuard from "./components/AuthGuard";
-import { useAuth } from "./hooks/useAuth";
+import { SyncProgressProvider, useSyncNotifications } from "./contexts/SyncProgressContext";
+import { useAuth, type AuthState } from "./hooks/useAuth";
 import { companyMenu } from "./menus";
 import SearchPage from "./pages/SearchPage";
 import MapPage from "./pages/MapPage";
@@ -17,11 +18,10 @@ function currentRoute(): string {
   return p.startsWith(BASE_PATH) ? p.slice(BASE_PATH.length) || "/" : p;
 }
 
-function CompanyLayout() {
+function CompanyLayout({ user, loading, logout, isAdmin }: Pick<AuthState, "user" | "loading" | "logout"> & { isAdmin: boolean }) {
   const [path, setPath] = useState(currentRoute);
-  const { user, loading, logout } = useAuth();
   const menu = useAppMenu("company", companyMenu);
-  const isAdmin = user?.role === "ADMIN";
+  const notifications = useSyncNotifications();
 
   useEffect(() => {
     const onPop = () => setPath(currentRoute());
@@ -41,6 +41,7 @@ function CompanyLayout() {
       user={user ? { name: user.name, email: user.email } : null}
       authLoading={loading}
       isAdmin={isAdmin}
+      notifications={isAdmin ? notifications : undefined}
       onLogout={logout}
       basePath={BASE_PATH}
       mainClassName="flex-1 overflow-auto"
@@ -58,10 +59,20 @@ function CompanyLayout() {
   );
 }
 
+function CompanyLayoutWithProgress() {
+  const { user, loading, logout } = useAuth();
+  const isAdmin = user?.role === "ADMIN";
+  return (
+    <SyncProgressProvider enabled={isAdmin}>
+      <CompanyLayout user={user} loading={loading} logout={logout} isAdmin={isAdmin} />
+    </SyncProgressProvider>
+  );
+}
+
 export default function App() {
   return (
     <AuthGuard>
-      <CompanyLayout />
+      <CompanyLayoutWithProgress />
     </AuthGuard>
   );
 }

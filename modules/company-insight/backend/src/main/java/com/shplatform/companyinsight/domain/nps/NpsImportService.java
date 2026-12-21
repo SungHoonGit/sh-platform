@@ -1,5 +1,7 @@
 package com.shplatform.companyinsight.domain.nps;
 
+import com.shplatform.companyinsight.domain.sync.SyncProgressListener;
+
 public interface NpsImportService {
 
     /**
@@ -35,6 +37,17 @@ public interface NpsImportService {
      * @return 적재 결과 요약
      */
     ImportResult importSnapshot(int maxRows);
+
+    /**
+     * 국민연금 최신 월별 스냅샷 전체를 페이지 단위로 적재하며 진행 상황을 보고한다.
+     *
+     * @param maxRows 최대 적재 건수(0 이하이면 전체)
+     * @param listener 페이지별 진행 상황 수신자
+     * @return 적재 결과 요약
+     */
+    default ImportResult importSnapshot(int maxRows, SyncProgressListener listener) {
+        return importSnapshot(maxRows);
+    }
 
     record ImportResult(int total, int inserted, int skipped, int failed) {}
 }
