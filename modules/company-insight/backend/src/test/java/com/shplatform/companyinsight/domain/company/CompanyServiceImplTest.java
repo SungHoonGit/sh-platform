@@ -170,7 +170,7 @@ class CompanyServiceImplTest {
         CompanyService.CompanyDetail detail = service.get(1L);
 
         assertThat(detail.addresses()).containsExactly(
-                new CompanyService.CompanyAddressView("WORKPLACE", "서울시 중구 세종대로 1", "04524", 37.5, 127.0, "NAVER", true));
+                new CompanyService.CompanyAddressView("WORKPLACE", "서울시 중구 세종대로 1", null, "04524", 37.5, 127.0, "NAVER", true));
         assertThat(detail.employmentTrend()).containsExactly(
                 new CompanyService.EmploymentPoint("202610", null, 10, null, null, null),
                 new CompanyService.EmploymentPoint("202609", null, 11, null, null, null));
@@ -180,5 +180,43 @@ class CompanyServiceImplTest {
         assertThat(detail.financial().fields()).containsEntry("enpSaleAmt", "1000");
         assertThat(detail.insuranceCoverage()).containsExactly(
                 new CompanyService.InsuranceCoverage("2", "테스트사업장", 12, null, null, null));
+    }
+
+    @Test
+    void getAddressesUsesLatestWorkplacesDeduplicatedAndPrimaryFirst() {
+        CompanyEntity company = mock(CompanyEntity.class);
+        when(company.getId()).thenReturn(1L);
+        when(companyRepository.findById(1L)).thenReturn(Optional.of(company));
+
+        CompanyAddressEntity stored = mock(CompanyAddressEntity.class);
+        when(stored.getAddressType()).thenReturn("WORKPLACE");
+        when(stored.getAddressText()).thenReturn("서울시 중구 세종대로 1");
+        when(stored.getPostalCode()).thenReturn("04524");
+        when(stored.getLatitude()).thenReturn(new BigDecimal("37.5"));
+        when(stored.getLongitude()).thenReturn(new BigDecimal("127.0"));
+        when(stored.getGeocodeSource()).thenReturn("NAVER");
+        CompanyAddressEntity extra = mock(CompanyAddressEntity.class);
+        when(extra.getAddressType()).thenReturn("WORKPLACE");
+        when(extra.getAddressText()).thenReturn("부산시 해운대구 센텀중앙로 1");
+        when(addressRepository.findByCompanyIdOrderByIsPrimaryDescIdAsc(1L)).thenReturn(List.of(extra, stored));
+
+        NpsWorkplaceMonthlyEntity first = mock(NpsWorkplaceMonthlyEntity.class);
+        when(first.getAddressText()).thenReturn("서울시 중구 세종대로 1");
+        when(first.getWorkplaceName()).thenReturn("서울본사");
+        when(first.getPostalCode()).thenReturn("04524");
+        NpsWorkplaceMonthlyEntity duplicate = mock(NpsWorkplaceMonthlyEntity.class);
+        when(duplicate.getAddressText()).thenReturn("서울시  중구  세종대로 1");
+        NpsWorkplaceMonthlyEntity second = mock(NpsWorkplaceMonthlyEntity.class);
+        when(second.getAddressText()).thenReturn("부산시 해운대구 센텀중앙로 1");
+        when(second.getWorkplaceName()).thenReturn("부산지사");
+        when(npsRepository.findLatestWorkplaces(1L)).thenReturn(List.of(first, duplicate, second));
+
+        List<CompanyService.CompanyAddressView> addresses = service.get(1L).addresses();
+
+        assertThat(addresses).containsExactly(
+                new CompanyService.CompanyAddressView("WORKPLACE", "서울시 중구 세종대로 1", "서울본사", "04524",
+                        37.5, 127.0, "NAVER", true),
+                new CompanyService.CompanyAddressView("WORKPLACE", "부산시 해운대구 센텀중앙로 1", "부산지사", null,
+                        null, null, null, false));
     }
 }

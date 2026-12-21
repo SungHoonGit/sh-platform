@@ -61,7 +61,7 @@ public interface CompanyService {
     record CompanyMapPoint(Long companyId, String displayName, Double latitude, Double longitude, String addressText,
                            String buildingKey, String companyStatus, String industryName, Integer employeeCount) {}
 
-    record CompanyAddressView(String addressType, String addressText, String postalCode,
+    record CompanyAddressView(String addressType, String addressText, String workplaceName, String postalCode,
                               Double latitude, Double longitude, String geocodeSource, boolean primary) {}
 
     record EmploymentPoint(String referenceYyyymm, Integer employeeCount, Integer subscriberCount,

@@ -6,6 +6,7 @@ import { pushRecent } from "../recent";
 type Address = {
   addressType: string;
   addressText: string;
+  workplaceName?: string | null;
   postalCode?: string | null;
   latitude?: number | null;
   longitude?: number | null;
@@ -107,11 +108,13 @@ export default function DetailPage({ id }: { id: number }) {
   const [detail, setDetail] = useState<Detail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [showAllAddresses, setShowAllAddresses] = useState(false);
 
   useEffect(() => {
     let alive = true;
     setLoading(true);
     setError("");
+    setShowAllAddresses(false);
     apiGet<Detail>(`/companies/${id}`)
       .then((data) => {
         if (!alive) return;
@@ -147,6 +150,7 @@ export default function DetailPage({ id }: { id: number }) {
   const latestNps = trend.length > 0 ? (trend[trend.length - 1].subscriberCount ?? trend[trend.length - 1].employeeCount) : null;
   const insurances = detail.insuranceCoverage ?? [];
   const insuranceLabel: Record<string, string> = { "1": "산재보험", "2": "고용보험" };
+  const visibleAddresses = showAllAddresses ? detail.addresses : detail.addresses.slice(0, 2);
 
   return (
     <div className="mx-auto max-w-5xl px-6 py-8">
@@ -183,30 +187,42 @@ export default function DetailPage({ id }: { id: number }) {
           {!detail.businessStatus ? <div className="pt-2 text-xs text-slate-400">국세청 상태 조회 이력이 없습니다.</div> : null}
         </Card>
 
-        <Card title="주소 / 위치" note={`${detail.addresses.length}건`}>
+        <Card title="사업장 주소" note={`${detail.addresses.length}건`}>
           {detail.addresses.length === 0 ? (
             <div className="text-slate-500">등록된 주소가 없습니다.</div>
           ) : (
-            <ul className="space-y-2">
-              {detail.addresses.map((a, i) => (
-                <li key={i} className="rounded-md border border-slate-100 p-3">
-                  <div className="flex items-center gap-2">
-                    {a.primary ? <span className="rounded bg-slate-900 px-1.5 py-0.5 text-[10px] text-white">대표</span> : null}
-                    <span className="text-xs text-slate-400">{a.addressType}</span>
-                    {a.postalCode ? <span className="text-xs text-slate-400">({a.postalCode})</span> : null}
-                  </div>
-                  <div className="mt-1 text-slate-900">{a.addressText}</div>
-                  {a.latitude != null && a.longitude != null ? (
-                    <div className="mt-1 text-xs text-slate-400">
-                      좌표 {a.latitude.toFixed(5)}, {a.longitude.toFixed(5)}
-                      {a.geocodeSource === "OSM_NOMINATIM_POSTAL" ? " (우편번호 중심점 근사)" : ""}
+            <>
+              <ul className="space-y-2">
+                {visibleAddresses.map((a, i) => (
+                  <li key={i} className="rounded-md border border-slate-100 p-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {a.primary ? <span className="rounded bg-slate-900 px-1.5 py-0.5 text-[10px] text-white">대표</span> : null}
+                      {a.workplaceName ? <span className="text-sm font-medium text-slate-900">{a.workplaceName}</span> : null}
+                      <span className="text-xs text-slate-400">{a.addressType}</span>
+                      {a.postalCode ? <span className="text-xs text-slate-400">({a.postalCode})</span> : null}
                     </div>
-                  ) : (
-                    <div className="mt-1 text-xs text-slate-400">좌표 미변환</div>
-                  )}
-                </li>
-              ))}
-            </ul>
+                    <div className="mt-1 text-slate-900">{a.addressText}</div>
+                    {a.latitude != null && a.longitude != null ? (
+                      <div className="mt-1 text-xs text-slate-400">
+                        좌표 {a.latitude.toFixed(5)}, {a.longitude.toFixed(5)}
+                        {a.geocodeSource === "OSM_NOMINATIM_POSTAL" ? " (우편번호 중심점 근사)" : ""}
+                      </div>
+                    ) : (
+                      <div className="mt-1 text-xs text-slate-400">좌표 미변환</div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              {detail.addresses.length > 2 ? (
+                <button
+                  type="button"
+                  onClick={() => setShowAllAddresses((v) => !v)}
+                  className="mt-3 text-xs text-slate-600 underline"
+                >
+                  {showAllAddresses ? "접기" : `${detail.addresses.length - 2}건 더 보기`}
+                </button>
+              ) : null}
+            </>
           )}
         </Card>
 

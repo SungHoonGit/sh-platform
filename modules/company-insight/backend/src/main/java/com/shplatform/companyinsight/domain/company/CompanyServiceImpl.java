@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shplatform.common.exception.BusinessException;
 import com.shplatform.common.exception.ErrorCode;
+import com.shplatform.companyinsight.infrastructure.address.CompanyAddressEntity;
 import com.shplatform.companyinsight.infrastructure.address.CompanyAddressRepository;
 import com.shplatform.companyinsight.infrastructure.company.CompanyEntity;
 import com.shplatform.companyinsight.infrastructure.company.CompanyRepository;
@@ -12,6 +13,7 @@ import com.shplatform.companyinsight.infrastructure.nps.NpsWorkplaceMonthlyEntit
 import com.shplatform.companyinsight.infrastructure.nps.NpsWorkplaceMonthlyRepository;
 import com.shplatform.companyinsight.infrastructure.snapshot.SourceSnapshotEntity;
 import com.shplatform.companyinsight.infrastructure.snapshot.SourceSnapshotRepository;
+import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -141,11 +143,59 @@ public class CompanyServiceImpl implements CompanyService {
     }
 
     private List<CompanyAddressView> addresses(Long companyId) {
-        return addressRepository.findByCompanyIdOrderByIsPrimaryDescIdAsc(companyId).stream()
-                .map(a -> new CompanyAddressView(a.getAddressType(), a.getAddressText(), a.getPostalCode(),
-                        toDouble(a.getLatitude()), toDouble(a.getLongitude()), a.getGeocodeSource(),
-                        Boolean.TRUE.equals(a.getIsPrimary())))
-                .toList();
+        List<CompanyAddressEntity> stored = addressRepository.findByCompanyIdOrderByIsPrimaryDescIdAsc(companyId);
+        Map<String, CompanyAddressEntity> storedByKey = new LinkedHashMap<>();
+        for (CompanyAddressEntity a : stored) {
+            String key = normalizeAddress(a.getAddressText());
+            if (key.isEmpty()) continue;
+            storedByKey.merge(key, a, CompanyServiceImpl::pickAddress);
+        }
+        List<NpsWorkplaceMonthlyEntity> workplaces = npsRepository.findLatestWorkplaces(companyId);
+        if (workplaces.isEmpty()) {
+            return storedByKey.values().stream()
+                    .map(a -> toAddressView(a, null, Boolean.TRUE.equals(a.getIsPrimary())))
+                    .toList();
+        }
+        Map<String, CompanyAddressView> result = new LinkedHashMap<>();
+        for (NpsWorkplaceMonthlyEntity n : workplaces) {
+            String key = normalizeAddress(n.getAddressText());
+            if (key.isEmpty() || result.containsKey(key)) continue;
+            CompanyAddressEntity match = storedByKey.get(key);
+            String postalCode = n.getPostalCode() == null || n.getPostalCode().isBlank()
+                    ? (match == null ? null : match.getPostalCode()) : n.getPostalCode();
+            boolean primary = result.isEmpty();
+            if (match == null) {
+                result.put(key, new CompanyAddressView("WORKPLACE", n.getAddressText(), n.getWorkplaceName(),
+                        postalCode, null, null, null, primary));
+            } else {
+                result.put(key, new CompanyAddressView(match.getAddressType(), match.getAddressText(),
+                        n.getWorkplaceName(), postalCode, toDouble(match.getLatitude()),
+                        toDouble(match.getLongitude()), match.getGeocodeSource(), primary));
+            }
+        }
+        for (Map.Entry<String, CompanyAddressEntity> entry : storedByKey.entrySet()) {
+            if (result.containsKey(entry.getKey())) continue;
+            CompanyAddressEntity a = entry.getValue();
+            result.put(entry.getKey(), toAddressView(a, null, result.isEmpty() && Boolean.TRUE.equals(a.getIsPrimary())));
+        }
+        return new ArrayList<>(result.values());
+    }
+
+    private CompanyAddressView toAddressView(CompanyAddressEntity a, String workplaceName, boolean primary) {
+        return new CompanyAddressView(a.getAddressType(), a.getAddressText(), workplaceName,
+                a.getPostalCode(), toDouble(a.getLatitude()), toDouble(a.getLongitude()),
+                a.getGeocodeSource(), primary);
+    }
+
+    private static CompanyAddressEntity pickAddress(CompanyAddressEntity a, CompanyAddressEntity b) {
+        boolean aHasCoords = a.getLatitude() != null && a.getLongitude() != null;
+        boolean bHasCoords = b.getLatitude() != null && b.getLongitude() != null;
+        if (aHasCoords != bHasCoords) return aHasCoords ? a : b;
+        return Boolean.TRUE.equals(a.getIsPrimary()) ? a : b;
+    }
+
+    private static String normalizeAddress(String value) {
+        return value == null ? "" : value.replaceAll("\\s+", "").toLowerCase(Locale.ROOT);
     }
 
     private Double toDouble(java.math.BigDecimal value) {

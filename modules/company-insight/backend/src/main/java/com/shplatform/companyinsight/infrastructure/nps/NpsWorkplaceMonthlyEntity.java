@@ -73,6 +73,9 @@ public class NpsWorkplaceMonthlyEntity {
     public void setSourceFileName(String sourceFileName) { this.sourceFileName = sourceFileName; }
 
     public Long getCompanyId() { return companyId; }
+    public String getWorkplaceName() { return workplaceName; }
+    public String getAddressText() { return addressText; }
+    public String getPostalCode() { return postalCode; }
     public String getReferenceYyyymm() { return referenceYyyymm; }
     public Integer getEmployeeCount() { return employeeCount; }
     public Integer getSubscriberCount() { return subscriberCount; }

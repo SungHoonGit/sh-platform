@@ -11,6 +11,17 @@ public interface NpsWorkplaceMonthlyRepository extends JpaRepository<NpsWorkplac
 
     List<NpsWorkplaceMonthlyEntity> findTop60ByCompanyIdOrderByReferenceYyyymmDescIdDesc(Long companyId);
 
+    /** 회사의 최신 기준월 사업장 목록을 가입자 수 내림차순으로 조회한다. */
+    @Query("""
+            SELECT n FROM NpsWorkplaceMonthlyEntity n
+            WHERE n.companyId = :companyId
+              AND n.referenceYyyymm = (
+                  SELECT MAX(m.referenceYyyymm) FROM NpsWorkplaceMonthlyEntity m WHERE m.companyId = :companyId
+              )
+            ORDER BY COALESCE(n.subscriberCount, 0) DESC, n.id ASC
+            """)
+    List<NpsWorkplaceMonthlyEntity> findLatestWorkplaces(@Param("companyId") Long companyId);
+
     Optional<NpsWorkplaceMonthlyEntity> findFirstByBizNoOrderByIdAsc(String bizNo);
 
     @Query("SELECT COUNT(DISTINCT n.companyId) FROM NpsWorkplaceMonthlyEntity n WHERE n.companyId IS NOT NULL")
