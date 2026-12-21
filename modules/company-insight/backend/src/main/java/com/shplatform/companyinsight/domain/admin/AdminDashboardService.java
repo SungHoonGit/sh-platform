@@ -1,5 +1,6 @@
 package com.shplatform.companyinsight.domain.admin;
 
+import com.shplatform.companyinsight.domain.sync.SyncStatusService;
 import java.util.List;
 
 public interface AdminDashboardService {
@@ -23,7 +24,10 @@ public interface AdminDashboardService {
      */
     PageView<IngestionRunView> runs(String source, String status, String q, int page, int size);
 
-    record DashboardResponse(DashboardSummary summary, List<IngestionRunView> recentRuns) {}
+    record DashboardResponse(
+            DashboardSummary summary,
+            List<SyncStatusService.SourceStatus> syncStatuses,
+            List<IngestionRunView> recentRuns) {}
 
     record DashboardSummary(
             long companies,

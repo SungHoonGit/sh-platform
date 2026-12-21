@@ -10,8 +10,6 @@ import org.springframework.data.repository.query.Param;
 public interface CompanyRepository extends JpaRepository<CompanyEntity, Long> {
     List<CompanyEntity> findByDisplayNameContainingIgnoreCaseOrderByDisplayNameAsc(String q, Pageable pageable);
     Optional<CompanyEntity> findFirstByBizNo(String bizNo);
-    List<CompanyEntity> findByBizNoIsNotNullOrderByIdAsc(Pageable pageable);
-    List<CompanyEntity> findByCorpRegNoIsNotNullOrderByIdAsc(Pageable pageable);
 
     @Query("SELECT COUNT(c) FROM CompanyEntity c WHERE c.bizNo IS NOT NULL AND LENGTH(TRIM(c.bizNo)) = 10")
     long countWithTenDigitBizNo();
@@ -33,13 +31,50 @@ public interface CompanyRepository extends JpaRepository<CompanyEntity, Long> {
             """)
     List<CompanyEntity> findOpenDartCandidates(Pageable pageable);
 
-    /** 사업자등록번호가 10자리인 회사를 조회한다(고용/산재보험 조회 대상). */
+    @Query("SELECT COUNT(c) FROM CompanyEntity c WHERE c.dartCorpCode IS NULL")
+    long countOpenDartCandidates();
+
+    /** 사업자등록번호가 10자리이고 NTS 스냅샷이 없는 회사를 조회한다. */
     @Query("""
             SELECT c FROM CompanyEntity c
             WHERE c.bizNo IS NOT NULL AND LENGTH(TRIM(c.bizNo)) = 10
+              AND NOT EXISTS (
+                  SELECT s.id FROM SourceSnapshotEntity s
+                  WHERE s.companyId = c.id AND s.sourceCode = 'NTS_BIZ_STATUS'
+              )
+            ORDER BY c.id ASC
+            """)
+    List<CompanyEntity> findByBizNoIsNotNullOrderByIdAsc(Pageable pageable);
+
+    @Query("""
+            SELECT COUNT(c) FROM CompanyEntity c
+            WHERE c.bizNo IS NOT NULL AND LENGTH(TRIM(c.bizNo)) = 10
+              AND NOT EXISTS (
+                  SELECT s.id FROM SourceSnapshotEntity s
+                  WHERE s.companyId = c.id AND s.sourceCode = 'NTS_BIZ_STATUS'
+              )
+            """)
+    long countNtsCandidates();
+
+    /** 사업자등록번호가 10자리이고 고용/산재보험 데이터가 없는 회사를 조회한다. */
+    @Query("""
+            SELECT c FROM CompanyEntity c
+            WHERE c.bizNo IS NOT NULL AND LENGTH(TRIM(c.bizNo)) = 10
+              AND NOT EXISTS (
+                  SELECT e.id FROM EmploymentInsuranceEntity e WHERE e.companyId = c.id
+              )
             ORDER BY c.id ASC
             """)
     List<CompanyEntity> findInsuranceCandidates(Pageable pageable);
+
+    @Query("""
+            SELECT COUNT(c) FROM CompanyEntity c
+            WHERE c.bizNo IS NOT NULL AND LENGTH(TRIM(c.bizNo)) = 10
+              AND NOT EXISTS (
+                  SELECT e.id FROM EmploymentInsuranceEntity e WHERE e.companyId = c.id
+              )
+            """)
+    long countInsuranceCandidates();
 
     /**
      * 기업기본정보(FSC_CORP_BASIC) 스냅샷이 아직 없는 회사를 조회한다.
@@ -53,6 +88,39 @@ public interface CompanyRepository extends JpaRepository<CompanyEntity, Long> {
             ORDER BY c.id ASC
             """)
     List<CompanyEntity> findProfileCandidates(Pageable pageable);
+
+    @Query("""
+            SELECT COUNT(c) FROM CompanyEntity c
+            WHERE NOT EXISTS (
+                SELECT s.id FROM SourceSnapshotEntity s
+                WHERE s.companyId = c.id AND s.sourceCode = 'FSC_CORP_BASIC'
+            )
+            """)
+    long countProfileCandidates();
+
+    /** 해당 사업연도 FSC_FINANCE 스냅샷이 없는 법인등록번호 보유 회사를 조회한다. */
+    @Query("""
+            SELECT c FROM CompanyEntity c
+            WHERE c.corpRegNo IS NOT NULL
+              AND NOT EXISTS (
+                  SELECT s.id FROM SourceSnapshotEntity s
+                  WHERE s.companyId = c.id AND s.sourceCode = 'FSC_FINANCE'
+                    AND s.snapshotKey LIKE CONCAT(c.corpRegNo, '-', :bizYear, '-%')
+              )
+            ORDER BY c.id ASC
+            """)
+    List<CompanyEntity> findFinanceCandidates(@Param("bizYear") String bizYear, Pageable pageable);
+
+    @Query("""
+            SELECT COUNT(c) FROM CompanyEntity c
+            WHERE c.corpRegNo IS NOT NULL
+              AND NOT EXISTS (
+                  SELECT s.id FROM SourceSnapshotEntity s
+                  WHERE s.companyId = c.id AND s.sourceCode = 'FSC_FINANCE'
+                    AND s.snapshotKey LIKE CONCAT(c.corpRegNo, '-', :bizYear, '-%')
+              )
+            """)
+    long countFinanceCandidates(@Param("bizYear") String bizYear);
 
     /**
      * 검색 유형에 따라 회사명/사업자등록번호/주소/업종을 부분일치로 검색한다.

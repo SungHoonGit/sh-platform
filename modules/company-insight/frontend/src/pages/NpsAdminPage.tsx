@@ -35,7 +35,38 @@ type RunView = {
   failCount?: number;
   message?: string;
 };
-type DashboardResponse = { summary: DashboardSummary; recentRuns: RunView[] };
+type LastRun = {
+  runType: string;
+  status: string;
+  startedAt?: string;
+  endedAt?: string;
+  totalCount?: number;
+  successCount?: number;
+  failCount?: number;
+  message?: string;
+};
+type SyncStatus = {
+  sourceCode: string;
+  label: string;
+  pendingCount: number;
+  totalCount: number;
+  lastRun?: LastRun | null;
+};
+type BatchStatus = {
+  running: boolean;
+  currentSource?: string | null;
+  currentLabel?: string | null;
+  completedSteps: number;
+  totalSteps: number;
+  startedAt?: string | null;
+  endedAt?: string | null;
+  message?: string | null;
+};
+type DashboardResponse = {
+  summary: DashboardSummary;
+  syncStatuses?: SyncStatus[];
+  recentRuns: RunView[];
+};
 type RunPage = { content: RunView[]; total: number; page: number; size: number };
 
 const SOURCE_OPTIONS = [
@@ -164,6 +195,9 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
   const [runQuery, setRunQuery] = useState("");
   const [runPage, setRunPage] = useState(0);
   const [runsVersion, setRunsVersion] = useState(0);
+  const [batchStatus, setBatchStatus] = useState<BatchStatus | null>(null);
+  const [batchStarting, setBatchStarting] = useState(false);
+  const [batchError, setBatchError] = useState("");
 
   const loadDashboard = useCallback(async () => {
     try {
@@ -182,6 +216,37 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
   useEffect(() => {
     if (isAdmin) void loadDashboard();
   }, [isAdmin, loadDashboard]);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    let alive = true;
+    apiGet<BatchStatus>("/admin/sync/batch")
+      .then((res) => {
+        if (alive) setBatchStatus(res);
+      })
+      .catch(() => {
+        // initial status is optional
+      });
+    return () => {
+      alive = false;
+    };
+  }, [isAdmin]);
+
+  useEffect(() => {
+    if (!isAdmin || !batchStatus?.running) return;
+    const timer = window.setInterval(() => {
+      apiGet<BatchStatus>("/admin/sync/batch")
+        .then((res) => {
+          setBatchStatus(res);
+          if (res.running) void loadDashboard();
+          else refreshAdmin();
+        })
+        .catch(() => {
+          // keep last known status
+        });
+    }, 2000);
+    return () => window.clearInterval(timer);
+  }, [isAdmin, batchStatus?.running, loadDashboard, refreshAdmin]);
 
   useEffect(() => {
     if (!isAdmin) return;
@@ -284,7 +349,25 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
     }
   };
 
+  const startBatch = async () => {
+    setBatchStarting(true);
+    setBatchError("");
+    try {
+      const res = await apiPost<BatchStatus>("/admin/sync/batch", {});
+      setBatchStatus(res);
+    } catch (err) {
+      setBatchError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBatchStarting(false);
+    }
+  };
+
   const summary = dashboard?.summary;
+  const syncStatuses = dashboard?.syncStatuses ?? [];
+  const batchRunning = Boolean(batchStatus?.running);
+  const batchPercent = batchStatus?.totalSteps
+    ? Math.round((batchStatus.completedSteps / batchStatus.totalSteps) * 100)
+    : 0;
   const totalPages = Math.max(1, Math.ceil(runsTotal / 20));
 
   return (
@@ -294,6 +377,111 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
         데이터 적재 현황과 동기화 실행 이력을 확인하고, 수동 동기화를 실행합니다. (관리자 전용)
       </p>
       {dashboardError ? <div className="mt-3 text-sm text-red-600">{dashboardError}</div> : null}
+
+      <section className="mt-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-bold text-slate-900">동기화 현황</h2>
+            <p className="mt-1 text-sm text-slate-600">
+              소스별 미처리 건수와 최근 실행 결과입니다. 전체 일괄 동기화는 미처리 건수가 줄지 않을 때까지 반복 실행합니다.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={startBatch}
+            disabled={batchRunning || batchStarting}
+            className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+          >
+            {batchRunning ? "일괄 동기화 실행 중..." : batchStarting ? "시작 중..." : "전체 일괄 동기화"}
+          </button>
+        </div>
+        {batchError ? <div className="mt-3 text-sm text-red-600">{batchError}</div> : null}
+        {batchStatus && (batchRunning || batchStatus.startedAt) ? (
+          <div className="mt-3 rounded-lg border border-slate-200 bg-white p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+              <span className="font-medium text-slate-800">
+                {batchRunning
+                  ? `${batchStatus.currentLabel ?? "준비 중"} (${batchStatus.completedSteps}/${batchStatus.totalSteps})`
+                  : `최근 일괄 동기화: ${formatRunTime(batchStatus.endedAt ?? batchStatus.startedAt ?? undefined)}`}
+              </span>
+              <span>{batchStatus.message}</span>
+            </div>
+            {batchRunning ? (
+              <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100">
+                <div
+                  className="h-full rounded-full bg-emerald-500 transition-all"
+                  style={{ width: `${batchPercent}%` }}
+                />
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+        <div className="mt-3 overflow-x-auto rounded-lg border border-slate-200 bg-white">
+          <table className="min-w-full text-left text-xs">
+            <thead className="bg-slate-50 text-slate-500">
+              <tr>
+                <th className="px-3 py-2 font-medium">동기화</th>
+                <th className="px-3 py-2 text-right font-medium">미처리 / 전체</th>
+                <th className="px-3 py-2 font-medium">최근 실행</th>
+                <th className="px-3 py-2 font-medium">메시지</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200">
+              {syncStatuses.map((item) => (
+                <tr key={item.sourceCode}>
+                  <td className="whitespace-nowrap px-3 py-2">
+                    <div className="font-medium text-slate-800">{item.label}</div>
+                    <div className="text-[11px] text-slate-400">{item.sourceCode}</div>
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-2 text-right">
+                    <span
+                      className={
+                        item.pendingCount > 0 ? "font-bold text-amber-600" : "font-bold text-emerald-600"
+                      }
+                    >
+                      {item.pendingCount.toLocaleString()}
+                    </span>
+                    <span className="text-slate-500"> / {item.totalCount.toLocaleString()}</span>
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-2 text-slate-500">
+                    {item.lastRun ? (
+                      <>
+                        <span
+                          className={`inline-block rounded-full border px-2 py-0.5 text-[11px] ${statusClass(
+                            item.lastRun.status,
+                          )}`}
+                        >
+                          {item.lastRun.status}
+                        </span>
+                        <div className="mt-1">{formatRunTime(item.lastRun.startedAt)}</div>
+                        <div className="text-[11px] text-slate-400">
+                          전체 {item.lastRun.totalCount ?? 0} · 성공 {item.lastRun.successCount ?? 0} · 실패{" "}
+                          {item.lastRun.failCount ?? 0}
+                        </div>
+                      </>
+                    ) : (
+                      "-"
+                    )}
+                  </td>
+                  <td
+                    className="max-w-[300px] truncate px-3 py-2 text-slate-500"
+                    title={item.lastRun?.message ?? ""}
+                  >
+                    {item.lastRun?.message || "-"}
+                  </td>
+                </tr>
+              ))}
+              {syncStatuses.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="px-3 py-6 text-center text-slate-500">
+                    동기화 현황을 불러오는 중...
+                  </td>
+                </tr>
+              ) : null}
+            </tbody>
+          </table>
+        </div>
+      </section>
 
       {summary ? (
         <section className="mt-6">

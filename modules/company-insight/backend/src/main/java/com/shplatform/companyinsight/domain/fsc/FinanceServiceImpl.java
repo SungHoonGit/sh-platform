@@ -34,7 +34,7 @@ public class FinanceServiceImpl implements FinanceService {
             throw new IllegalArgumentException("bizYear must be 4 digits");
         }
         int size = Math.max(1, Math.min(limit, 500));
-        List<CompanyEntity> companies = companyRepository.findByCorpRegNoIsNotNullOrderByIdAsc(PageRequest.of(0, size));
+        List<CompanyEntity> companies = companyRepository.findFinanceCandidates(bizYear, PageRequest.of(0, size));
         int processed = 0;
         int rows = 0;
         int failed = 0;

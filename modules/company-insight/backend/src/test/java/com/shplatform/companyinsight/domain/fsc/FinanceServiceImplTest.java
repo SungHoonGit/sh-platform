@@ -39,7 +39,7 @@ class FinanceServiceImplTest {
     void syncFinanceSavesSnapshotRows() {
         CompanyEntity company = new CompanyEntity();
         company.setCorpRegNo("1746110000741");
-        when(companyRepository.findByCorpRegNoIsNotNullOrderByIdAsc(any(PageRequest.class)))
+        when(companyRepository.findFinanceCandidates(eq("2025"), any(PageRequest.class)))
                 .thenReturn(List.of(company));
         when(client.fetchSummary("1746110000741", "2025")).thenReturn(new FscFinanceClient.FetchResult(1,
                 List.of(new FscFinanceClient.Row("1746110000741-2025-20251231-110", "{\"crno\":\"1746110000741\"}"))));

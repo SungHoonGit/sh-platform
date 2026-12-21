@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
+import com.shplatform.companyinsight.domain.sync.SyncStatusService;
 import com.shplatform.companyinsight.infrastructure.address.CompanyAddressRepository;
 import com.shplatform.companyinsight.infrastructure.company.CompanyRepository;
 import com.shplatform.companyinsight.infrastructure.ingestion.IngestionRunRepository;
@@ -35,6 +36,8 @@ class AdminDashboardServiceImplTest {
     private EmploymentInsuranceRepository insuranceRepository;
     @Mock
     private IngestionRunRepository runRepository;
+    @Mock
+    private SyncStatusService syncStatusService;
 
     @InjectMocks
     private AdminDashboardServiceImpl service;
@@ -61,6 +64,9 @@ class AdminDashboardServiceImplTest {
         when(addressRepository.countPendingGeocode()).thenReturn(8530L);
         when(runRepository.count()).thenReturn(3L);
         when(runRepository.findTop20ByOrderByStartedAtDescIdDesc()).thenReturn(List.of());
+        SyncStatusService.SourceStatus status = new SyncStatusService.SourceStatus(
+                "OPENDART", "OpenDART 기업정보", 12L, 100L, null);
+        when(syncStatusService.statuses()).thenReturn(List.of(status));
 
         AdminDashboardService.DashboardResponse response = service.dashboard();
 
@@ -69,6 +75,7 @@ class AdminDashboardServiceImplTest {
         assertThat(response.summary().fscProfileSnapshots()).isEqualTo(10);
         assertThat(response.summary().npsLatestMonth()).isEqualTo("202610");
         assertThat(response.summary().pendingGeocode()).isEqualTo(8530);
+        assertThat(response.syncStatuses()).containsExactly(status);
         assertThat(response.recentRuns()).isEmpty();
     }
 

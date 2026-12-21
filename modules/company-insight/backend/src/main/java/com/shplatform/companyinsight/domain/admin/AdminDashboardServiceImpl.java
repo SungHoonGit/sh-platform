@@ -1,5 +1,6 @@
 package com.shplatform.companyinsight.domain.admin;
 
+import com.shplatform.companyinsight.domain.sync.SyncStatusService;
 import com.shplatform.companyinsight.infrastructure.address.CompanyAddressRepository;
 import com.shplatform.companyinsight.infrastructure.company.CompanyRepository;
 import com.shplatform.companyinsight.infrastructure.ingestion.IngestionRunEntity;
@@ -27,19 +28,22 @@ public class AdminDashboardServiceImpl implements AdminDashboardService {
     private final SourceSnapshotRepository snapshotRepository;
     private final EmploymentInsuranceRepository insuranceRepository;
     private final IngestionRunRepository runRepository;
+    private final SyncStatusService syncStatusService;
 
     public AdminDashboardServiceImpl(CompanyRepository companyRepository,
                                      CompanyAddressRepository addressRepository,
                                      NpsWorkplaceMonthlyRepository npsRepository,
                                      SourceSnapshotRepository snapshotRepository,
                                      EmploymentInsuranceRepository insuranceRepository,
-                                     IngestionRunRepository runRepository) {
+                                     IngestionRunRepository runRepository,
+                                     SyncStatusService syncStatusService) {
         this.companyRepository = companyRepository;
         this.addressRepository = addressRepository;
         this.npsRepository = npsRepository;
         this.snapshotRepository = snapshotRepository;
         this.insuranceRepository = insuranceRepository;
         this.runRepository = runRepository;
+        this.syncStatusService = syncStatusService;
     }
 
     @Override
@@ -71,7 +75,7 @@ public class AdminDashboardServiceImpl implements AdminDashboardService {
                 .limit(20)
                 .map(this::toView)
                 .toList();
-        return new DashboardResponse(summary, recent);
+        return new DashboardResponse(summary, syncStatusService.statuses(), recent);
     }
 
     @Override

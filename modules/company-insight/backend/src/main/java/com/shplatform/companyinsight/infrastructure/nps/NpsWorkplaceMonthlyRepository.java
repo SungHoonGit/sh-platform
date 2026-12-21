@@ -19,6 +19,16 @@ public interface NpsWorkplaceMonthlyRepository extends JpaRepository<NpsWorkplac
     @Query("SELECT COUNT(DISTINCT n.referenceYyyymm) FROM NpsWorkplaceMonthlyEntity n")
     long countDistinctMonths();
 
+    @Query(value = """
+            SELECT COUNT(*) FROM (
+                SELECT n.company_id, n.biz_no
+                FROM nps_workplace_monthly n
+                WHERE n.company_id IS NOT NULL AND n.biz_no IS NOT NULL
+                GROUP BY n.company_id, n.biz_no
+            ) t
+            """, nativeQuery = true)
+    long countHistoryTargets();
+
     @Query("SELECT MAX(n.referenceYyyymm) FROM NpsWorkplaceMonthlyEntity n")
     String findLatestReferenceYyyymm();
 
@@ -33,4 +43,16 @@ public interface NpsWorkplaceMonthlyRepository extends JpaRepository<NpsWorkplac
             LIMIT :limit
             """, nativeQuery = true)
     List<Object[]> findHistoryCandidates(@Param("months") int months, @Param("limit") int limit);
+
+    /** 월별 이력이 부족한 회사(사업자번호) 수를 조회한다. */
+    @Query(value = """
+            SELECT COUNT(*) FROM (
+                SELECT n.company_id, n.biz_no
+                FROM nps_workplace_monthly n
+                WHERE n.company_id IS NOT NULL AND n.biz_no IS NOT NULL
+                GROUP BY n.company_id, n.biz_no
+                HAVING COUNT(DISTINCT n.reference_yyyymm) < :months
+            ) t
+            """, nativeQuery = true)
+    long countHistoryCandidates(@Param("months") int months);
 }
