@@ -186,6 +186,21 @@ jobs:
             echo "-- new endpoint, single key header --"
             curl -s -o /tmp/geo3.json -w "http=%{http_code} bytes=%{size_download}\n" -H "x-ncp-apigw-api-key: $nsec" "https://maps.apigw.ntruss.com/map-geocode/v2/geocode?query=$eq2" || true
             head -c 300 /tmp/geo3.json; echo
+            echo "-- legal district mapping candidate keys (presence only) --"
+            for k in JUSO_CONFIRM_KEY KAKAO_REST_API_KEY SGIS_SERVICE_KEY; do
+              v=$(grep -a "^$k=" /home/ubuntu/sh-platform/.env 2>/dev/null | head -1 | cut -d= -f2-)
+              echo "$k: len=${#v}"
+            done
+            echo "-- Naver reverse geocode legalcode (new endpoint) --"
+            curl -s -o /tmp/rgeo1.json -w "http=%{http_code} bytes=%{size_download}\n" -H "x-ncp-apigw-api-key-id: $nid" -H "x-ncp-apigw-api-key: $nsec" "https://maps.apigw.ntruss.com/map-reversegeocode/v2/gc?coords=127.0365,37.5007&output=json&orders=legalcode,admcode" || true
+            head -c 900 /tmp/rgeo1.json; echo
+            echo "-- Naver reverse geocode legalcode (old endpoint) --"
+            curl -s -o /tmp/rgeo2.json -w "http=%{http_code} bytes=%{size_download}\n" -H "x-ncp-apigw-api-key-id: $nid" -H "x-ncp-apigw-api-key: $nsec" "https://naveropenapi.apigw.ntruss.com/map-reversegeocode/v2/gc?coords=127.0365,37.5007&output=json&orders=legalcode,admcode" || true
+            head -c 900 /tmp/rgeo2.json; echo
+            echo "-- data.go.kr StanReginCd legal district code (15077871) --"
+            ek2=$(python3 -c "import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1],safe=''))" "$DATA_GO_KR_SERVICE_KEY")
+            curl -s -o /tmp/stanregin.json -w "http=%{http_code} bytes=%{size_download}\n" "https://apis.data.go.kr/1741000/StanReginCd/getStanReginCdList?serviceKey=$ek2&pageNo=1&numOfRows=3&type=json&locatadd_nm=%EC%84%9C%EC%9A%B8%ED%8A%B9%EB%B3%84%EC%8B%9C%20%EA%B0%95%EB%82%A8%EA%B5%AC" || true
+            head -c 900 /tmp/stanregin.json; echo
             echo "-- NPS top counts / address status --"
             ( set -a; . /home/ubuntu/sh-platform/.env 2>/dev/null; set +a; MYSQL_PWD="${DB_PASS:-$DB_PASSWORD}" mysql -h "${DB_HOST:-10.0.0.39}" -u "${DB_USERNAME:-sh_user}" company_insight -e "
               SELECT id, workplace_name, biz_no, employee_count, subscriber_count, new_join_count, lost_join_count, monthly_charge FROM nps_workplace_monthly ORDER BY subscriber_count DESC LIMIT 8;
