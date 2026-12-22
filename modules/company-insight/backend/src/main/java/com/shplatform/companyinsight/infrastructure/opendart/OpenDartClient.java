@@ -24,9 +24,12 @@ import org.springframework.stereotype.Component;
 public class OpenDartClient {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(60);
+    private static final long CORP_CODE_CACHE_TTL_MS = 10 * 60_000L;
 
     private final String baseUrl;
     private final String apiKey;
+    private volatile List<CorpCodeEntry> corpCodeCache;
+    private volatile long corpCodeCacheAtMillis;
 
     public OpenDartClient(
             @Value("${opendart.base-url:https://opendart.fss.or.kr}") String baseUrl,
@@ -44,9 +47,20 @@ public class OpenDartClient {
             throw new IllegalStateException("OPENDART_API_KEY not configured");
         }
         if (normalizedNames == null || normalizedNames.isEmpty()) return List.of();
-        String url = baseUrl + "/api/corpCode.xml?crtfc_key="
-                + URLEncoder.encode(apiKey, StandardCharsets.UTF_8);
-        return parseCorpCodes(OpenApiHttp.getBytes(url, TIMEOUT), normalizedNames);
+        return allCorpCodes().stream()
+                .filter(entry -> normalizedNames.contains(normalizeName(entry.corpName())))
+                .toList();
+    }
+
+    private synchronized List<CorpCodeEntry> allCorpCodes() {
+        long now = System.currentTimeMillis();
+        if (corpCodeCache == null || now - corpCodeCacheAtMillis > CORP_CODE_CACHE_TTL_MS) {
+            String url = baseUrl + "/api/corpCode.xml?crtfc_key="
+                    + URLEncoder.encode(apiKey, StandardCharsets.UTF_8);
+            corpCodeCache = parseAllCorpCodes(OpenApiHttp.getBytes(url, TIMEOUT));
+            corpCodeCacheAtMillis = System.currentTimeMillis();
+        }
+        return corpCodeCache;
     }
 
     public CompanyInfo fetchCompany(String corpCode) {
@@ -76,6 +90,12 @@ public class OpenDartClient {
     }
 
     static List<CorpCodeEntry> parseCorpCodes(byte[] zipBytes, Set<String> normalizedNames) {
+        return parseAllCorpCodes(zipBytes).stream()
+                .filter(entry -> normalizedNames.contains(normalizeName(entry.corpName())))
+                .toList();
+    }
+
+    static List<CorpCodeEntry> parseAllCorpCodes(byte[] zipBytes) {
         List<CorpCodeEntry> found = new ArrayList<>();
         try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(zipBytes))) {
             ZipEntry entry = null;
@@ -111,8 +131,7 @@ public class OpenDartClient {
                         default -> { }
                     }
                 } else if (event == XMLStreamConstants.END_ELEMENT && "list".equals(reader.getLocalName())) {
-                    if (corpCode != null && corpName != null
-                            && normalizedNames.contains(normalizeName(corpName))) {
+                    if (corpCode != null && corpName != null) {
                         found.add(new CorpCodeEntry(corpCode, corpName, stockCode.trim(), modifyDate.trim()));
                     }
                 }

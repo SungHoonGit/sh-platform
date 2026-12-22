@@ -119,6 +119,26 @@ class SyncBatchServiceImplTest {
         verify(runs, times(2)).execute(anyString(), anyString(), any(), any());
     }
 
+    @Test
+    void profileBackfillSkipsGeocodeAndNpsHistory() throws Exception {
+        stubRuns();
+
+        SyncBatchServiceImpl service = service(10, 5);
+        SyncBatchService.BatchStatus started = service.startProfileBackfill();
+
+        assertThat(started.running()).isTrue();
+        long deadline = System.currentTimeMillis() + 5000;
+        while (service.status().running() && System.currentTimeMillis() < deadline) {
+            Thread.sleep(10);
+        }
+        assertThat(service.status().running()).isFalse();
+        assertThat(service.status().completedSteps()).isEqualTo(5);
+        assertThat(service.status().totalSteps()).isEqualTo(5);
+        verify(geocode, never()).geocodePending(anyInt());
+        verify(nps, never()).importHistory(anyInt(), anyInt());
+        verify(runs, times(5)).execute(anyString(), anyString(), any(), any());
+    }
+
     private void stubRuns() {
         when(runs.execute(anyString(), anyString(), any(), any())).thenAnswer(inv -> {
             Supplier<?> action = inv.getArgument(2);

@@ -28,6 +28,7 @@ public class SyncBatchServiceImpl implements SyncBatchService {
     private final SyncRunService syncRunService;
     private final int batchMaxRounds;
     private final List<Step> steps;
+    private final List<Step> profileBackfillSteps;
     private final List<Step> fullRefreshSteps;
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final ExecutorService executor;
@@ -99,6 +100,10 @@ public class SyncBatchServiceImpl implements SyncBatchService {
                             return new ChunkResult(r.total(), r.inserted(), r.failed(),
                                     "months=" + npsHistoryMonths + ", skipped=" + r.skipped());
                         }));
+        this.profileBackfillSteps = steps.stream()
+                .filter(step -> !"NAVER_GEOCODING".equals(step.sourceCode())
+                        && !"NPS_OPENAPI".equals(step.sourceCode()))
+                .toList();
         this.fullRefreshSteps = List.of(
                 new Step("NPS_OPENAPI", "NPS 전국 스냅샷", "API_SYNC", 1, true,
                         (limit, progress) -> {
@@ -124,6 +129,11 @@ public class SyncBatchServiceImpl implements SyncBatchService {
     @Override
     public BatchStatus start() {
         return start(steps, "일괄 동기화");
+    }
+
+    @Override
+    public BatchStatus startProfileBackfill() {
+        return start(profileBackfillSteps, "프로필 백필");
     }
 
     @Override

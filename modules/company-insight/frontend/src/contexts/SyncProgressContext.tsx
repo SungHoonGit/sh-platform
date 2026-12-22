@@ -25,6 +25,7 @@ type SyncProgressContextValue = {
   setPanelOpen: (open: boolean) => void;
   refresh: () => Promise<BatchStatus | null>;
   startBatch: () => Promise<BatchStatus>;
+  startProfileBackfill: () => Promise<BatchStatus>;
   startFullRefresh: () => Promise<BatchStatus>;
 };
 
@@ -86,6 +87,12 @@ export function SyncProgressProvider({ enabled, children }: { enabled: boolean; 
     return res;
   }, [applyStatus]);
 
+  const startProfileBackfill = useCallback(async () => {
+    const res = await apiPost<BatchStatus>("/admin/sync/batch/profile-backfill", {});
+    applyStatus(res);
+    return res;
+  }, [applyStatus]);
+
   const startFullRefresh = useCallback(async () => {
     const res = await apiPost<BatchStatus>("/admin/sync/batch/full-refresh", {});
     applyStatus(res);
@@ -94,7 +101,7 @@ export function SyncProgressProvider({ enabled, children }: { enabled: boolean; 
 
   return (
     <SyncProgressContext.Provider
-      value={{ status, completedMessage, panelOpen, setPanelOpen, refresh, startBatch, startFullRefresh }}
+      value={{ status, completedMessage, panelOpen, setPanelOpen, refresh, startBatch, startProfileBackfill, startFullRefresh }}
     >
       {children}
     </SyncProgressContext.Provider>

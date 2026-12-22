@@ -23,15 +23,26 @@ public interface CompanyRepository extends JpaRepository<CompanyEntity, Long> {
     @Query("SELECT COUNT(c) FROM CompanyEntity c WHERE c.representativeName IS NOT NULL")
     long countWithRepresentative();
 
-    /** OpenDART corp_code가 없는 회사를 조회한다. */
+    /** OpenDART corp_code가 없고 미매칭으로 표시되지 않은 회사를 조회한다. */
     @Query("""
             SELECT c FROM CompanyEntity c
             WHERE c.dartCorpCode IS NULL
+              AND NOT EXISTS (
+                  SELECT s.id FROM SourceSnapshotEntity s
+                  WHERE s.companyId = c.id AND s.sourceCode = 'OPENDART_UNMATCHED'
+              )
             ORDER BY c.id ASC
             """)
     List<CompanyEntity> findOpenDartCandidates(Pageable pageable);
 
-    @Query("SELECT COUNT(c) FROM CompanyEntity c WHERE c.dartCorpCode IS NULL")
+    @Query("""
+            SELECT COUNT(c) FROM CompanyEntity c
+            WHERE c.dartCorpCode IS NULL
+              AND NOT EXISTS (
+                  SELECT s.id FROM SourceSnapshotEntity s
+                  WHERE s.companyId = c.id AND s.sourceCode = 'OPENDART_UNMATCHED'
+              )
+            """)
     long countOpenDartCandidates();
 
     /** 사업자등록번호가 10자리이고 NTS 스냅샷이 없는 회사를 조회한다. */

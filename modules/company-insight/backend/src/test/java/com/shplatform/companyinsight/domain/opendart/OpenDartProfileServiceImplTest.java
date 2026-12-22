@@ -75,6 +75,7 @@ class OpenDartProfileServiceImplTest {
 
         assertThat(result).isEqualTo(new OpenDartProfileService.SyncResult(1, 0, 0, 1, 0));
         verify(companyRepository, never()).save(any());
+        verify(snapshotWriter).save(2L, "OPENDART_UNMATCHED", "2", "{}");
     }
 
     @Test

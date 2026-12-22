@@ -41,6 +41,17 @@ public class SyncBatchAdminController {
         }
     }
 
+    @PostMapping("/batch/profile-backfill")
+    @Operation(summary = "Start profile backfill for OpenDART, FSC, NTS, insurance and finance")
+    public ResponseEntity<ApiResponse<SyncBatchService.BatchStatus>> startProfileBackfill() {
+        try {
+            return ResponseEntity.accepted().body(ApiResponse.success(syncBatchService.startProfileBackfill()));
+        } catch (IllegalStateException ex) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(ApiResponse.error("BATCH_RUNNING", ex.getMessage()));
+        }
+    }
+
     @PostMapping("/batch/full-refresh")
     @Operation(summary = "Start full NPS snapshot import and geocoding refresh")
     public ResponseEntity<ApiResponse<SyncBatchService.BatchStatus>> startFullRefresh() {

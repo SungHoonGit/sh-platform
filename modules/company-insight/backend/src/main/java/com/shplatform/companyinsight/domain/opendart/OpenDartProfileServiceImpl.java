@@ -23,6 +23,7 @@ public class OpenDartProfileServiceImpl implements OpenDartProfileService {
 
     private static final Logger log = LoggerFactory.getLogger(OpenDartProfileServiceImpl.class);
     private static final String SOURCE = "OPENDART";
+    private static final String UNMATCHED_SOURCE = "OPENDART_UNMATCHED";
     private static final DateTimeFormatter YYYYMMDD = DateTimeFormatter.ofPattern("yyyyMMdd");
 
     private final CompanyRepository companyRepository;
@@ -67,7 +68,15 @@ public class OpenDartProfileServiceImpl implements OpenDartProfileService {
             OpenDartClient.CorpCodeEntry entry =
                     bestByNorm.get(OpenDartClient.normalizeName(company.getDisplayName()));
             if (entry == null) {
-                unmatched++;
+                try {
+                    snapshotWriter.save(company.getId(), UNMATCHED_SOURCE,
+                            String.valueOf(company.getId()), "{}");
+                    unmatched++;
+                } catch (RuntimeException ex) {
+                    failed++;
+                    log.warn("OpenDART unmatched marker failed companyId={}: {}",
+                            company.getId(), ex.toString());
+                }
                 continue;
             }
             matched++;

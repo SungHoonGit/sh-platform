@@ -14,6 +14,14 @@ public interface SyncBatchService {
     BatchStatus start();
 
     /**
+     * 기업 프로필 소스(OpenDART·FSC·NTS·보험·재무)를 비동기로 시작한다.
+     *
+     * @return 시작 직후의 진행 상태
+     * @throws IllegalStateException 이미 실행 중인 경우
+     */
+    BatchStatus startProfileBackfill();
+
+    /**
      * 전국 NPS 스냅샷 적재와 주소 지오코딩을 비동기로 시작한다.
      *
      * @return 시작 직후의 진행 상태

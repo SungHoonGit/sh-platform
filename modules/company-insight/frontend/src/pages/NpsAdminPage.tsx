@@ -186,7 +186,7 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
   const [runQuery, setRunQuery] = useState("");
   const [runPage, setRunPage] = useState(0);
   const [runsVersion, setRunsVersion] = useState(0);
-  const { status: batchStatus, startBatch: startBatchRequest, startFullRefresh: startFullRefreshRequest } =
+  const { status: batchStatus, startBatch: startBatchRequest, startProfileBackfill: startProfileBackfillRequest, startFullRefresh: startFullRefreshRequest } =
     useSyncProgress();
   const [batchStarting, setBatchStarting] = useState(false);
   const [batchError, setBatchError] = useState("");
@@ -336,6 +336,18 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
     }
   };
 
+  const startProfileBackfill = async () => {
+    setBatchStarting(true);
+    setBatchError("");
+    try {
+      await startProfileBackfillRequest();
+    } catch (err) {
+      setBatchError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBatchStarting(false);
+    }
+  };
+
   const startFullRefresh = async () => {
     setBatchStarting(true);
     setBatchError("");
@@ -368,7 +380,7 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
             <h2 className="text-lg font-bold text-slate-900">동기화 현황</h2>
             <p className="mt-1 text-sm text-slate-600">
               소스별 미처리 건수와 최근 실행 결과입니다. 전체 일괄 동기화는 미처리 건수가 줄지 않을 때까지 반복 실행합니다.
-              전국 새로고침은 최신 NPS 스냅샷 전체를 먼저 적재한 뒤 주소 지오코딩을 실행합니다.
+              프로필 백필은 OpenDART·FSC·NTS·보험·재무만 실행하고, 전국 새로고침은 최신 NPS 스냅샷 전체를 먼저 적재한 뒤 주소 지오코딩을 실행합니다.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -379,6 +391,14 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
               className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
             >
               {batchRunning ? `새로고침 실행 중... ${batchPercent}%` : "전국 스냅샷 새로고침"}
+            </button>
+            <button
+              type="button"
+              onClick={startProfileBackfill}
+              disabled={batchRunning || batchStarting}
+              className="rounded-lg bg-amber-600 px-4 py-2 text-sm font-medium text-white hover:bg-amber-700 disabled:opacity-50"
+            >
+              {batchRunning ? `백필 실행 중... ${batchPercent}%` : "프로필 백필"}
             </button>
             <button
               type="button"
