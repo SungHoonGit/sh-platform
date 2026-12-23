@@ -190,6 +190,7 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
     useSyncProgress();
   const [batchStarting, setBatchStarting] = useState(false);
   const [batchError, setBatchError] = useState("");
+  const [regionMessage, setRegionMessage] = useState("");
   const wasBatchRunning = useRef(false);
 
   const loadDashboard = useCallback(async () => {
@@ -348,6 +349,20 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
     }
   };
 
+  const syncLegalDistricts = async () => {
+    setBatchStarting(true);
+    setBatchError("");
+    setRegionMessage("");
+    try {
+      const res = await apiPost<{ requested: number; saved: number; pages: number }>("/admin/regions/sync", {});
+      setRegionMessage(`법정동 코드 ${res.saved.toLocaleString()}건 동기화 완료`);
+    } catch (err) {
+      setBatchError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBatchStarting(false);
+    }
+  };
+
   const startFullRefresh = async () => {
     setBatchStarting(true);
     setBatchError("");
@@ -394,6 +409,14 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
             </button>
             <button
               type="button"
+              onClick={syncLegalDistricts}
+              disabled={batchRunning || batchStarting}
+              className="rounded-lg bg-slate-600 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
+            >
+              법정동 코드 동기화
+            </button>
+            <button
+              type="button"
               onClick={startProfileBackfill}
               disabled={batchRunning || batchStarting}
               className="rounded-lg bg-amber-600 px-4 py-2 text-sm font-medium text-white hover:bg-amber-700 disabled:opacity-50"
@@ -411,6 +434,7 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
           </div>
         </div>
         {batchError ? <div className="mt-3 text-sm text-red-600">{batchError}</div> : null}
+        {regionMessage ? <div className="mt-3 text-sm text-emerald-600">{regionMessage}</div> : null}
         {batchStatus && (batchRunning || batchStatus.startedAt) ? (
           <div className="mt-3 rounded-lg border border-slate-200 bg-white p-4">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">

@@ -165,6 +165,7 @@ jobs:
             mysql -h "$MYSQL_HOST" -u "$MYSQL_USER" company_insight < docs/company-insight/ddl-company-insight-v3.sql || echo "[WARN] company_insight v3 DDL skipped (DB not ready)"
             mysql -h "$MYSQL_HOST" -u "$MYSQL_USER" company_insight < docs/company-insight/ddl-company-insight-v4.sql || echo "[WARN] company_insight v4 DDL skipped (DB not ready)"
             mysql -h "$MYSQL_HOST" -u "$MYSQL_USER" company_insight < docs/company-insight/ddl-company-insight-v5.sql || echo "[WARN] company_insight v5 DDL skipped (DB not ready)"
+            mysql -h "$MYSQL_HOST" -u "$MYSQL_USER" company_insight < docs/company-insight/ddl-company-insight-v6.sql || echo "[WARN] company_insight v6 DDL skipped (DB not ready)"
 
             # Infra config sync (infra/services.yml 에서 생성된 파일 — render_config.py 산출물)
             sudo cp infra/generated/prometheus.yml /etc/prometheus/prometheus.yml
