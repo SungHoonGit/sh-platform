@@ -92,7 +92,7 @@
   - Naver 역지오코딩: 신규 엔드포인트 `maps.apigw.ntruss.com/map-reversegeocode/v2/gc` → `403`(빈 응답), 구 엔드포인트 → `401 Permission Denied`. 기존 키로는 상품 구독이 없어 사용 불가. NCP 콘솔에서 Reverse Geocoding 상품 구독 후 재검증 필요.
   - 행안부 법정동코드(`StanReginCd`, 15077871): 활용신청 승인 후 재검증(diag run `51244586289`)에서 `http=200`, `INFO-0` 확인. 강남구 조회 `totalCount=15`, `region_cd=1168010100` 등 정상 수신. P1(마스터 적재) 선행 조건 충족.
 - 판정 갱신:
-  - P1(법정동 마스터 적재)은 `StanReginCd` 승인 완료로 착수 가능 상태이다. 적재는 `legal_districts` DDL(v6 예정) + 전체 페이징 동기화 배치를 구현한다.
+  - P1(법정동 마스터 적재) 구현 완료: `legal_districts` DDL(v6), `StanReginCd` 페이징 클라이언트, 동기화 서비스, 관리자 API(`POST /api/v1/admin/regions/sync`, `GET /search`) 및 관리자 화면 버튼. 배포 CI `51287119221` success. 운영 데이터 적재는 관리자 화면의 "법정동 코드 동기화" 버튼 실행으로 수행한다.
   - 좌표→코드 보강은 Naver 상품 구독 또는 Kakao 키 발급 전까지 보류하고, 1차 매핑은 로컬 마스터 파싱 + 도로명주소 API(juso) 승인으로 설계한다.
 - 대기 항목: 파일데이터 3종(통신판매/인허가/고용산재)의 행수·고유 bizno·결측률 실측.
 
