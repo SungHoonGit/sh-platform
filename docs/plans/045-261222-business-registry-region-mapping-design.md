@@ -66,7 +66,7 @@
 ### 4.2 법정동 매핑·레지스트리 후보 API
 | 후보 | 용도 | 키/승인 | 판정 |
 |------|------|----------|------|
-| 행안부 행정표준코드_법정동코드 (15077871, `StanReginCd`) | 코드 마스터 조회 | `DATA_GO_KR_SERVICE_KEY` + 활용신청(자동승인 안내) | **1순위(마스터 적재)**. 변환 API는 아니며 명칭/코드 트리 조회. 실측 403 미승인 → 신청 또는 공식 파일 다운로드 필요 |
+| 행안부 행정표준코드_법정동코드 (15077871, `StanReginCd`) | 코드 마스터 조회 | `DATA_GO_KR_SERVICE_KEY` + 활용신청 | **1순위(마스터 적재)**. 승인 완료·200 확인(diag `51244586289`). 변환 API는 아니며 명칭/코드 트리 조회 |
 | 도로명주소 API (juso.go.kr) | 주소→`admCd` | 신규 승인키 `JUSO_CONFIRM_KEY` 필요 | **2순위**. dedupe된 대표 주소 배치 보강용 |
 | Naver Reverse Geocoding (`map-reversegeocode/v2/gc`) | 좌표→법정동 `code.id`(L) | 기존 Naver 키 + 상품 구독 확인 필요 | 좌표 보유분 보강. 실측 신규 403/구 401 → 상품 구독 후 재검증 |
 | Kakao coord2regioncode | 좌표→행정동(H)/법정동(B) 코드 | 신규 `KAKAO_REST_API_KEY` 필요 | Naver 대안/백업 |
@@ -87,9 +87,9 @@
 - 진단 run `50951710907` (diag-ssh.yml 스모크 섹션, 서버 키로 실측):
   - 후보 키 존재 여부: `JUSO_CONFIRM_KEY`, `KAKAO_REST_API_KEY`, `SGIS_SERVICE_KEY` 모두 미등록(len=0). 사용하려면 신규 발급·승인 필요.
   - Naver 역지오코딩: 신규 엔드포인트 `maps.apigw.ntruss.com/map-reversegeocode/v2/gc` → `403`(빈 응답), 구 엔드포인트 → `401 Permission Denied`. 기존 키로는 상품 구독이 없어 사용 불가. NCP 콘솔에서 Reverse Geocoding 상품 구독 후 재검증 필요.
-  - 행안부 법정동코드(`StanReginCd`, 15077871): `403 SERVICE_KEY_IS_NOT_REGISTERED_ERROR`. 이 API는 별도 활용신청(자동승인 안내)이 필요하며, 승인 전까지는 행정표준코드관리시스템의 공식 코드 파일 다운로드를 대체 경로로 검토한다.
+  - 행안부 법정동코드(`StanReginCd`, 15077871): 활용신청 승인 후 재검증(diag run `51244586289`)에서 `http=200`, `INFO-0` 확인. 강남구 조회 `totalCount=15`, `region_cd=1168010100` 등 정상 수신. P1(마스터 적재) 선행 조건 충족.
 - 판정 갱신:
-  - P1(법정동 마스터 적재)은 `StanReginCd` 활용신청 승인 **또는** 공식 코드 파일 확보가 선행 조건이다.
+  - P1(법정동 마스터 적재)은 `StanReginCd` 승인 완료로 착수 가능 상태이다. 적재는 `legal_districts` DDL(v6 예정) + 전체 페이징 동기화 배치를 구현한다.
   - 좌표→코드 보강은 Naver 상품 구독 또는 Kakao 키 발급 전까지 보류하고, 1차 매핑은 로컬 마스터 파싱 + 도로명주소 API(juso) 승인으로 설계한다.
 - 대기 항목: 파일데이터 3종(통신판매/인허가/고용산재)의 행수·고유 bizno·결측률 실측.
 
