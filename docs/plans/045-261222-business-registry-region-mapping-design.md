@@ -57,8 +57,8 @@
 | NTS 사업자등록 상태조회 (odcloud nts-businessman) | `DATA_GO_KR_SERVICE_KEY` | 정상 | 1회 100건 배치, 일 쿼터는 서비스 안내 기준 관리 |
 | OpenDART corpCode/company | `OPENDART_API_KEY` | 정상 | corpCode 10분 캐시 적용 |
 | FSC 재무제표 (1160100) | `DATA_GO_KR_SERVICE_KEY` | 정상(표본 적재) | 법인등록번호 보유사 한정 |
-| FSC 기업기본정보 (15043184) | `DATA_GO_KR_SERVICE_KEY` | **403 미승인** | data.go.kr 활용신청 승인 필요 |
-| KCOMWEL 고용산재 (15059256) | `DATA_GO_KR_SERVICE_KEY` | **403 미승인** | 건별 API는 승인 후, 대량은 파일데이터(15002150) 검토 |
+| FSC 기업기본정보 (15043184) | `DATA_GO_KR_SERVICE_KEY` | 승인 완료·200 확인 | diag `51285879678` (crno/회사명 조회 정상) |
+| KCOMWEL 고용산재 (15059256) | `DATA_GO_KR_SERVICE_KEY` | 승인 완료·200 확인 | diag `51285879678` (type1/type2 정상). 대량 수집은 파일데이터(15002150) 병행 검토 |
 | SBIZ 상가정보 | `DATA_GO_KR_SERVICE_KEY` | 정상 | 지도 별도 레이어 |
 | Naver Geocoding (maps.apigw) | `NAVER_GEOCODING_CLIENT_ID/SECRET` | 200(표본 totalCount=0 이슈) | 구 엔드포인트 401. OSM 우편번호 중심점 fallback 병용 |
 | Naver Map JS | `NAVER_MAP_CLIENT_ID` | 정상 | 지도 표시 전용 |
@@ -87,6 +87,8 @@
 - 진단 run `50951710907` (diag-ssh.yml 스모크 섹션, 서버 키로 실측):
   - 후보 키 존재 여부: `KAKAO_REST_API_KEY`, `SGIS_SERVICE_KEY` 미등록(len=0). `JUSO_CONFIRM_KEY`는 이후 운영키를 등록해 재검증 완료(아래).
   - 도로명주소 API(juso, `addrLinkApi.do`): diag run `51282872454`에서 `http=200`, `errorCode=0`, `admCd=1111011900`(세종대로 209) 정상 수신. 주소→법정동 코드 보강 경로 확정.
+  - FSC 기업기본정보(15043184)·KCOMWEL(15059256): diag run `51285879678`에서 모두 `http=200` 확인. 이로써 핵심 API 신청은 전부 완료(StanReginCd·juso·FSC 기본·KCOMWEL). Naver 역지오코딩 구독과 Kakao 키는 선택 항목으로 남음.
+  - 참고: NPS 원본 응답에 `고객법정동주소코드` 필드(예: `1154510100`)가 있어 NPS 출처 주소는 코드 매핑이 로컬로 가능하다.
   - Naver 역지오코딩: 신규 엔드포인트 `maps.apigw.ntruss.com/map-reversegeocode/v2/gc` → `403`(빈 응답), 구 엔드포인트 → `401 Permission Denied`. 기존 키로는 상품 구독이 없어 사용 불가. NCP 콘솔에서 Reverse Geocoding 상품 구독 후 재검증 필요.
   - 행안부 법정동코드(`StanReginCd`, 15077871): 활용신청 승인 후 재검증(diag run `51244586289`)에서 `http=200`, `INFO-0` 확인. 강남구 조회 `totalCount=15`, `region_cd=1168010100` 등 정상 수신. P1(마스터 적재) 선행 조건 충족.
 - 판정 갱신:
