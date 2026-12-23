@@ -201,6 +201,13 @@ jobs:
             ek2=$(python3 -c "import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1],safe=''))" "$DATA_GO_KR_SERVICE_KEY")
             curl -s -o /tmp/stanregin.json -w "http=%{http_code} bytes=%{size_download}\n" "https://apis.data.go.kr/1741000/StanReginCd/getStanReginCdList?serviceKey=$ek2&pageNo=1&numOfRows=3&type=json&locatadd_nm=%EC%84%9C%EC%9A%B8%ED%8A%B9%EB%B3%84%EC%8B%9C%20%EA%B0%95%EB%82%A8%EA%B5%AC" || true
             head -c 900 /tmp/stanregin.json; echo
+            echo "-- juso road address search API (addrLinkApi) --"
+            juso_key=$(grep -a "^JUSO_CONFIRM_KEY=" /home/ubuntu/sh-platform/.env 2>/dev/null | head -1 | cut -d= -f2-)
+            echo "juso key len=${#juso_key}"
+            if [ -n "$juso_key" ]; then
+              curl -s -o /tmp/juso.json -w "http=%{http_code} bytes=%{size_download}\n" "https://business.juso.go.kr/addrlink/addrLinkApi.do?confmKey=$juso_key&keyword=%EC%84%B8%EC%A2%85%EB%8C%80%EB%A1%9C%20209&currentPage=1&countPerPage=3&resultType=json" || true
+              head -c 1200 /tmp/juso.json; echo
+            fi
             echo "-- NPS top counts / address status --"
             ( set -a; . /home/ubuntu/sh-platform/.env 2>/dev/null; set +a; MYSQL_PWD="${DB_PASS:-$DB_PASSWORD}" mysql -h "${DB_HOST:-10.0.0.39}" -u "${DB_USERNAME:-sh_user}" company_insight -e "
               SELECT id, workplace_name, biz_no, employee_count, subscriber_count, new_join_count, lost_join_count, monthly_charge FROM nps_workplace_monthly ORDER BY subscriber_count DESC LIMIT 8;
