@@ -69,7 +69,7 @@
 | 행안부 행정표준코드_법정동코드 (15077871, `StanReginCd`) | 코드 마스터 조회 | `DATA_GO_KR_SERVICE_KEY` + 활용신청 | **1순위(마스터 적재)**. 승인 완료·200 확인(diag `51244586289`). 변환 API는 아니며 명칭/코드 트리 조회 |
 | 도로명주소 API (juso.go.kr) | 주소→`admCd` | 운영 승인키 `JUSO_CONFIRM_KEY` | **2순위 확정**. 서버 등록·200 확인(diag `51282872454`). dedupe된 대표 주소 배치 보강용 |
 | Naver Reverse Geocoding (`map-reversegeocode/v2/gc`) | 좌표→법정동 `code.id`(L) | 기존 Naver 키 + 상품 구독 | 구독 후 200 확인(diag `52255137035`, 신규 게이트웨이). 구 게이트웨이는 401이라 신규 엔드포인트 사용 |
-| Kakao coord2regioncode | 좌표→행정동(H)/법정동(B) 코드 | 신규 `KAKAO_REST_API_KEY` 필요 | Naver 대안/백업 |
+| Kakao coord2regioncode | 좌표→행정동(H)/법정동(B) 코드 | REST API 키 `KAKAO_REST_API_KEY` | 백업 경로. 무료 쿼터(일 100,000건, 첫 활성화 앱) 확인, diag `52256648975`에서 200·`code=1168010100` 수신 |
 | SGIS 주소경계 API | 주소 단계별 조회 | 신규 서비스키 필요 | 보류. 행정동/한국행정구역분류 코드가 혼재돼 매핑표 필요 |
 | 통신판매사업자정보파일 (15083251) | 레지스트리 모집단 | 파일 다운로드(키 불필요) | **모집단 union 1순위**. 주간 CSV, bizno/상호/도로명주소 포함 |
 | 지방행정 인허가데이터 (localdata 195종) | 레지스트리 모집단 | 파일 다운로드(키 불필요) | 음식/숙박/의료 등 수백만 행, 좌표(EPSG:5174) 포함. bizno 없어 상호+주소 키 필요 |
@@ -85,9 +85,10 @@
 
 ## 5. 검증 결과 (법정동 매핑 후보 스모크)
 - 진단 run `50951710907` (diag-ssh.yml 스모크 섹션, 서버 키로 실측):
-  - 후보 키 존재 여부: `KAKAO_REST_API_KEY`, `SGIS_SERVICE_KEY` 미등록(len=0). `JUSO_CONFIRM_KEY`는 이후 운영키를 등록해 재검증 완료(아래).
+  - 후보 키 존재 여부: `SGIS_SERVICE_KEY` 미등록(len=0, 보류). `JUSO_CONFIRM_KEY`·`KAKAO_REST_API_KEY`는 등록 후 재검증 완료(아래).
   - 도로명주소 API(juso, `addrLinkApi.do`): diag run `51282872454`에서 `http=200`, `errorCode=0`, `admCd=1111011900`(세종대로 209) 정상 수신. 주소→법정동 코드 보강 경로 확정.
   - FSC 기업기본정보(15043184)·KCOMWEL(15059256): diag run `51285879678`에서 모두 `http=200` 확인. 이로써 핵심 API 신청은 전부 완료(StanReginCd·juso·FSC 기본·KCOMWEL). Naver 역지오코딩 구독과 Kakao 키는 선택 항목으로 남음.
+  - Kakao `coord2regioncode`: diag run `52256648975`에서 `http=200`, 법정동(B) `code=1168010100` 수신(Naver 결과와 일치). 좌표→코드 보강은 Naver/Kakao 이중 경로 확보.
   - 참고: NPS 원본 응답에 `고객법정동주소코드` 필드(예: `1154510100`)가 있어 NPS 출처 주소는 코드 매핑이 로컬로 가능하다.
   - Naver 역지오코딩: 상품 구독 후 diag run `52255137035`에서 신규 엔드포인트 `http=200`, `legalcode.id=1168010100`(type=L) 정상 수신. 구 엔드포인트는 401이라 신규 게이트웨이(`maps.apigw.ntruss.com`)를 사용한다. 좌표→코드 보강 경로 확보(Kakao는 백업).
   - 행안부 법정동코드(`StanReginCd`, 15077871): 활용신청 승인 후 재검증(diag run `51244586289`)에서 `http=200`, `INFO-0` 확인. 강남구 조회 `totalCount=15`, `region_cd=1168010100` 등 정상 수신. P1(마스터 적재) 선행 조건 충족.
