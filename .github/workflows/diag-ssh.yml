@@ -208,6 +208,13 @@ jobs:
               curl -s -o /tmp/juso.json -w "http=%{http_code} bytes=%{size_download}\n" "https://business.juso.go.kr/addrlink/addrLinkApi.do?confmKey=$juso_key&keyword=%EC%84%B8%EC%A2%85%EB%8C%80%EB%A1%9C%20209&currentPage=1&countPerPage=3&resultType=json" || true
               head -c 1200 /tmp/juso.json; echo
             fi
+            echo "-- Kakao coord2regioncode smoke --"
+            kakao_key=$(grep -a "^KAKAO_REST_API_KEY=" /home/ubuntu/sh-platform/.env 2>/dev/null | head -1 | cut -d= -f2-)
+            echo "kakao key len=${#kakao_key}"
+            if [ -n "$kakao_key" ]; then
+              curl -s -o /tmp/kakao.json -w "http=%{http_code} bytes=%{size_download}\n" -H "Authorization: KakaoAK $kakao_key" "https://dapi.kakao.com/v2/local/geo/coord2regioncode.json?x=127.0365&y=37.5007&input_coord=WGS84" || true
+              head -c 900 /tmp/kakao.json; echo
+            fi
             echo "-- NPS top counts / address status --"
             ( set -a; . /home/ubuntu/sh-platform/.env 2>/dev/null; set +a; MYSQL_PWD="${DB_PASS:-$DB_PASSWORD}" mysql -h "${DB_HOST:-10.0.0.39}" -u "${DB_USERNAME:-sh_user}" company_insight -e "
               SELECT id, workplace_name, biz_no, employee_count, subscriber_count, new_join_count, lost_join_count, monthly_charge FROM nps_workplace_monthly ORDER BY subscriber_count DESC LIMIT 8;
