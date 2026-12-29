@@ -165,9 +165,12 @@ jobs:
               SELECT reference_yyyymm, COUNT(*) AS rows_cnt, COUNT(DISTINCT company_id) AS companies FROM nps_workplace_monthly GROUP BY reference_yyyymm ORDER BY reference_yyyymm;
               SELECT id, display_name, biz_no, employee_count, subscriber_count, new_join_count, lost_join_count, monthly_charge, reference_yyyymm FROM nps_workplace_monthly ORDER BY subscriber_count DESC LIMIT 8;
               SELECT geocode_status, COUNT(*) AS cnt FROM company_addresses GROUP BY geocode_status;
-              SELECT source_code, COUNT(*) AS cnt FROM source_snapshots GROUP BY source_code;
-              SELECT COUNT(*) AS insurance_rows FROM employment_insurance_status;
-            " 2>&1 ) || true
+               SELECT source_code, COUNT(*) AS cnt FROM source_snapshots GROUP BY source_code;
+               SELECT COUNT(*) AS insurance_rows FROM employment_insurance_status;
+               SELECT COUNT(*) AS legal_districts FROM legal_districts;
+               SELECT COUNT(*) AS addr_total, SUM(legal_code IS NOT NULL) AS legal_mapped, SUM(legal_code IS NULL) AS legal_unmapped FROM company_addresses;
+               SELECT legal_source, COUNT(*) AS cnt FROM company_addresses WHERE legal_code IS NOT NULL GROUP BY legal_source;
+             " 2>&1 ) || true
             echo "-- recent company-insight sync logs --"
             sudo journalctl -u sh-platform-company-insight --no-pager -n 400 2>&1 | grep -aE "sync done|auto sync|Geocode|geocode|OpenDART|failed companyId|KCOMWEL|FSC" | tail -40 || true
             echo "-- Naver geocode smoke (headers masked) --"
