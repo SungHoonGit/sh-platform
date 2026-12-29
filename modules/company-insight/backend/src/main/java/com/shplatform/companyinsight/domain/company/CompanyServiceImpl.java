@@ -172,16 +172,11 @@ public class CompanyServiceImpl implements CompanyService {
         int size = Math.max(1, Math.min(limit, 500));
         String digits = keyword.replaceAll("[^0-9]", "");
         String normalized = normalizeType(type);
-        if (!"ADDRESS".equals(normalized) && !"ALL".equals(normalized)) {
-            List<Long> ids = findCompanies(keyword, digits, normalized, size).stream().map(CompanyEntity::getId).toList();
-            if (ids.isEmpty()) {
-                return List.of();
-            }
-            return companyRepository.findMapPointsByCompanyIds(ids).stream().map(this::toMapPoint).toList();
+        List<Long> ids = findCompanies(keyword, digits, normalized, size).stream().map(CompanyEntity::getId).toList();
+        if (ids.isEmpty()) {
+            return List.of();
         }
-        return companyRepository.searchMapPoints(keyword, digits, normalized, size).stream()
-                .map(this::toMapPoint)
-                .toList();
+        return companyRepository.findMapPointsByCompanyIds(ids).stream().map(this::toMapPoint).toList();
     }
 
     private CompanyMapPoint toMapPoint(Object[] r) {

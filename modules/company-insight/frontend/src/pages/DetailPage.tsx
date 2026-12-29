@@ -83,6 +83,30 @@ function formatNumber(v?: number | null): string {
   return v == null ? "-" : v.toLocaleString("ko-KR");
 }
 
+const FINANCIAL_ORDER = [
+  "매출액",
+  "영업이익",
+  "당기순이익",
+  "자산총계",
+  "부채총계",
+  "자본총계",
+  "매출원가",
+  "판매비와관리비",
+  "인건비",
+  "영업외수익",
+  "영업외비용",
+  "법인세비용",
+];
+
+function formatFinValue(v: unknown): string {
+  if (typeof v === "number") return v.toLocaleString("ko-KR");
+  if (typeof v === "string" && /^-?[\d.]+$/.test(v.trim())) {
+    const n = Number(v.trim());
+    return Number.isFinite(n) ? n.toLocaleString("ko-KR") : v;
+  }
+  return typeof v === "object" && v !== null ? JSON.stringify(v) : String(v);
+}
+
 function Row({ label, value }: { label: string; value?: string | number | null }) {
   return (
     <div className="flex justify-between gap-4 border-b border-slate-100 py-2 last:border-b-0">
@@ -262,9 +286,15 @@ export default function DetailPage({ id }: { id: number }) {
                 {detail.financial.baseDate ? <span>기준일 {detail.financial.baseDate}</span> : null}
               </div>
               <div className="grid gap-x-6 gap-y-1 md:grid-cols-2">
-                {Object.entries(detail.financial.fields).map(([k, v]) => (
-                  <Row key={k} label={k} value={typeof v === "object" && v !== null ? JSON.stringify(v) : String(v)} />
-                ))}
+                {Object.entries(detail.financial.fields)
+                  .sort(([a], [b]) => {
+                    const ia = FINANCIAL_ORDER.indexOf(a);
+                    const ib = FINANCIAL_ORDER.indexOf(b);
+                    return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
+                  })
+                  .map(([k, v]) => (
+                    <Row key={k} label={k} value={formatFinValue(v)} />
+                  ))}
               </div>
             </>
           )}
@@ -287,6 +317,9 @@ export default function DetailPage({ id }: { id: number }) {
                     <span className="text-[10px] text-slate-400">{t.referenceYyyymm.slice(2, 4)}.{t.referenceYyyymm.slice(4)}</span>
                   </div>
                 ))}
+              </div>
+              <div className="mt-2 text-xs text-slate-400">
+                각 막대는 해당 월 말 기준 가입자 스냅샷입니다 (누적치가 아닙니다). 사업장이 여러 곳이면 합산됩니다.
               </div>
               <div className="mt-4 overflow-x-auto">
                 <table className="w-full text-left text-xs">

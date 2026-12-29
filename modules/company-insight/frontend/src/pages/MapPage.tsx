@@ -134,14 +134,14 @@ function formatNumber(value: number): string {
 
 function clusterStyle(kind: ClusterKind, count: number): ClusterStyle {
   if (kind === "building") {
-    if (count >= 50) return { size: 48, bg: "#065f46", shape: "square" };
-    if (count >= 10) return { size: 42, bg: "#0f766e", shape: "square" };
-    return { size: 36, bg: "#14b8a6", shape: "square" };
+    if (count >= 50) return { size: 48, bg: "#1d4ed8", shape: "square" };
+    if (count >= 10) return { size: 42, bg: "#1d4ed8", shape: "square" };
+    return { size: 36, bg: "#1d4ed8", shape: "square" };
   }
-  if (count >= 200) return { size: 56, bg: "#dc2626", shape: "circle" };
-  if (count >= 50) return { size: 48, bg: "#d97706", shape: "circle" };
-  if (count >= 10) return { size: 42, bg: "#2563eb", shape: "circle" };
-  return { size: 36, bg: "#64748b", shape: "circle" };
+  if (count >= 200) return { size: 56, bg: "#1d4ed8", shape: "circle" };
+  if (count >= 50) return { size: 48, bg: "#1d4ed8", shape: "circle" };
+  if (count >= 10) return { size: 42, bg: "#1d4ed8", shape: "circle" };
+  return { size: 36, bg: "#1d4ed8", shape: "circle" };
 }
 
 function clusterIcon(kind: ClusterKind, count: number): { content: string; style: ClusterStyle } {
@@ -284,6 +284,11 @@ export default function MapPage() {
             position: new maps.LatLng(point.latitude, point.longitude),
             map,
             title: point.displayName,
+            icon: {
+              content: `<div style="cursor:pointer;display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:9999px;background:#1d4ed8;color:#fff;font-size:11px;font-weight:700;border:2px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,0.35)">1</div>`,
+              size: new maps.Size(24, 24),
+              anchor: new maps.Point(12, 12),
+            },
           });
           maps.Event.addListener(marker, "click", () => {
             select(buildingKeyOf(point), point.companyId);
@@ -614,24 +619,12 @@ export default function MapPage() {
 
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500">
             <span className="inline-flex items-center gap-1">
-              <span className="inline-block h-2.5 w-2.5 rounded-full bg-slate-500" />
-              영역 2~9
+              <span className="inline-block h-2.5 w-2.5 rounded-full bg-blue-700" />
+              지역 (숫자 = 회사 수)
             </span>
             <span className="inline-flex items-center gap-1">
-              <span className="inline-block h-2.5 w-2.5 rounded-full bg-blue-600" />
-              10~49
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="inline-block h-2.5 w-2.5 rounded-full bg-amber-600" />
-              50~199
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="inline-block h-2.5 w-2.5 rounded-full bg-red-600" />
-              200+
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="inline-block h-2.5 w-2.5 rounded-sm bg-teal-600" />
-              건물
+              <span className="inline-block h-2.5 w-2.5 rounded-sm bg-blue-700" />
+              건물 (숫자 = 입주 회사 수)
             </span>
           </div>
 
