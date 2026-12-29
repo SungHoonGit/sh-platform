@@ -1,6 +1,7 @@
 package com.shplatform.companyinsight.api.admin;
 
 import com.shplatform.common.dto.ApiResponse;
+import com.shplatform.companyinsight.domain.region.LegalCodeMappingService;
 import com.shplatform.companyinsight.domain.region.LegalDistrictService;
 import com.shplatform.companyinsight.domain.sync.SyncRunService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -21,10 +22,14 @@ import org.springframework.web.bind.annotation.RestController;
 public class LegalDistrictAdminController {
 
     private final LegalDistrictService legalDistrictService;
+    private final LegalCodeMappingService legalCodeMappingService;
     private final SyncRunService syncRunService;
 
-    public LegalDistrictAdminController(LegalDistrictService legalDistrictService, SyncRunService syncRunService) {
+    public LegalDistrictAdminController(LegalDistrictService legalDistrictService,
+                                        LegalCodeMappingService legalCodeMappingService,
+                                        SyncRunService syncRunService) {
         this.legalDistrictService = legalDistrictService;
+        this.legalCodeMappingService = legalCodeMappingService;
         this.syncRunService = syncRunService;
     }
 
@@ -34,6 +39,17 @@ public class LegalDistrictAdminController {
         return ResponseEntity.ok(ApiResponse.success(syncRunService.execute("LEGAL_DISTRICT", "API_SYNC",
                 legalDistrictService::syncAll,
                 r -> new SyncRunService.RunCounts(r.requested(), r.saved(), 0, "pages=" + r.pages()))));
+    }
+
+    @PostMapping("/map-addresses")
+    @Operation(summary = "Map company addresses to legal district codes (local parse + JUSO fallback)")
+    public ResponseEntity<ApiResponse<LegalCodeMappingService.MapResult>> mapAddresses(
+            @RequestParam(name = "limit", required = false, defaultValue = "20000") int limit,
+            @RequestParam(name = "useJuso", required = false, defaultValue = "true") boolean useJuso) {
+        return ResponseEntity.ok(ApiResponse.success(syncRunService.execute("LEGAL_DISTRICT", "LEGAL_MAPPING",
+                () -> legalCodeMappingService.mapPending(limit, useJuso),
+                r -> new SyncRunService.RunCounts(r.requested(), r.localMatched() + r.jusoMatched(), r.unmatched(),
+                        "juso=" + r.jusoMatched()))));
     }
 
     @GetMapping("/search")

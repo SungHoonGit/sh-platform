@@ -51,6 +51,7 @@ public class NpsBulkWriter {
                     truncate(normalize(name), 255),
                     truncate(clean(row.addressText()), 500),
                     truncate(digits(row.postalCode()), 10),
+                    truncate(digits(row.legalCode()), 10),
                     row.subscriberCount(),
                     row.monthlyCharge(),
                     row.newJoinCount(),
@@ -93,7 +94,7 @@ public class NpsBulkWriter {
                 Long companyId = row.bizNo() == null ? null : companyIds.get(row.bizNo());
                 args.add(new Object[] {
                         companyId, row.bizNo(), row.workplaceName(), row.workplaceNameNorm(),
-                        nullIfBlank(row.addressText()), nullIfBlank(row.postalCode()),
+                        nullIfBlank(row.addressText()), nullIfBlank(row.postalCode()), row.legalCode(),
                         row.subscriberCount(), row.subscriberCount(), row.monthlyCharge(),
                         row.newJoinCount(), row.lostJoinCount(), row.referenceYyyymm(),
                         row.sourceFileName(), ts, ts
@@ -101,10 +102,10 @@ public class NpsBulkWriter {
             }
             int[] counts = jdbc.batchUpdate("""
                     INSERT IGNORE INTO nps_workplace_monthly
-                    (company_id, biz_no, workplace_name, workplace_name_norm, address_text, postal_code,
+                    (company_id, biz_no, workplace_name, workplace_name_norm, address_text, postal_code, legal_code,
                      employee_count, subscriber_count, monthly_charge, new_join_count, lost_join_count,
                      reference_yyyymm, source_file_name, collected_at, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """, args);
             for (int count : counts) {
                 if (count > 0) inserted += count;
@@ -123,7 +124,7 @@ public class NpsBulkWriter {
             if (row.bizNo() == null || row.addressText().isBlank()) continue;
             Long companyId = companyIds.get(row.bizNo());
             if (companyId == null) continue;
-            candidates.add(new AddressRow(companyId, row.addressText(), row.postalCode()));
+            candidates.add(new AddressRow(companyId, row.addressText(), row.postalCode(), row.legalCode()));
         }
         if (candidates.isEmpty()) return 0;
 
@@ -156,15 +157,17 @@ public class NpsBulkWriter {
             boolean primary = !companyIdsWithAddress.contains(row.companyId());
             if (primary) companyIdsWithAddress.add(row.companyId());
             args.add(new Object[] {
-                    row.companyId(), row.addressText(), nullIfBlank(row.postalCode()), primary ? 1 : 0, ts, ts
+                    row.companyId(), row.addressText(), nullIfBlank(row.postalCode()), row.legalCode(),
+                    row.legalCode() == null ? null : "NPS", row.legalCode() == null ? null : ts,
+                    primary ? 1 : 0, ts, ts
             });
         }
         if (args.isEmpty()) return 0;
         int[] counts = jdbc.batchUpdate("""
                 INSERT INTO company_addresses
-                (company_id, address_type, address_text, postal_code, geocode_status, source_code,
-                 is_primary, created_at, updated_at)
-                VALUES (?, 'WORKPLACE', ?, ?, 'PENDING', 'NPS', ?, ?, ?)
+                (company_id, address_type, address_text, postal_code, legal_code, legal_source, legal_matched_at,
+                 geocode_status, source_code, is_primary, created_at, updated_at)
+                VALUES (?, 'WORKPLACE', ?, ?, ?, ?, ?, 'PENDING', 'NPS', ?, ?, ?)
                 """, args);
         int inserted = 0;
         for (int count : counts) if (count > 0) inserted += count;
@@ -216,9 +219,9 @@ public class NpsBulkWriter {
                               int addressesCreated) {}
 
     private record NormalizedRow(String bizNo, String workplaceName, String workplaceNameNorm,
-                                 String addressText, String postalCode, Integer subscriberCount,
+                                 String addressText, String postalCode, String legalCode, Integer subscriberCount,
                                  Long monthlyCharge, Integer newJoinCount, Integer lostJoinCount,
                                  String referenceYyyymm, String sourceFileName) {}
 
-    private record AddressRow(Long companyId, String addressText, String postalCode) {}
+    private record AddressRow(Long companyId, String addressText, String postalCode, String legalCode) {}
 }

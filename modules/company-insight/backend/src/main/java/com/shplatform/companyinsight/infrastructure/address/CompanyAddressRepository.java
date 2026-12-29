@@ -38,6 +38,18 @@ public interface CompanyAddressRepository extends JpaRepository<CompanyAddressEn
             """)
     long countGeocoded();
 
+    List<CompanyAddressEntity> findByLegalCodeIsNullOrderByIdAsc(Pageable pageable);
+
+    @Query("""
+            SELECT a FROM CompanyAddressEntity a
+            WHERE a.legalCode IS NULL AND a.id > :lastId
+            ORDER BY a.id ASC
+            """)
+    List<CompanyAddressEntity> findUnmappedAfter(@org.springframework.data.repository.query.Param("lastId") Long lastId,
+                                                  Pageable pageable);
+
+    long countByLegalCodeIsNull();
+
     /**
      * 좌표 미변환 주소에 쓰이는 우편번호 중 아직 중심점 캐시가 없는 값을 조회한다.
      */

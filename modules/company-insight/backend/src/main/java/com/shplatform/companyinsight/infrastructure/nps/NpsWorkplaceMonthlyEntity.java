@@ -34,6 +34,9 @@ public class NpsWorkplaceMonthlyEntity {
     @Column(name = "postal_code", length = 10)
     private String postalCode;
 
+    @Column(name = "legal_code", length = 10)
+    private String legalCode;
+
     @Column(name = "employee_count")
     private Integer employeeCount;
 
@@ -64,6 +67,7 @@ public class NpsWorkplaceMonthlyEntity {
     public void setWorkplaceNameNorm(String workplaceNameNorm) { this.workplaceNameNorm = workplaceNameNorm; }
     public void setAddressText(String addressText) { this.addressText = addressText; }
     public void setPostalCode(String postalCode) { this.postalCode = postalCode; }
+    public void setLegalCode(String legalCode) { this.legalCode = legalCode; }
     public void setEmployeeCount(Integer employeeCount) { this.employeeCount = employeeCount; }
     public void setSubscriberCount(Integer subscriberCount) { this.subscriberCount = subscriberCount; }
     public void setMonthlyCharge(Long monthlyCharge) { this.monthlyCharge = monthlyCharge; }
@@ -76,6 +80,7 @@ public class NpsWorkplaceMonthlyEntity {
     public String getWorkplaceName() { return workplaceName; }
     public String getAddressText() { return addressText; }
     public String getPostalCode() { return postalCode; }
+    public String getLegalCode() { return legalCode; }
     public String getReferenceYyyymm() { return referenceYyyymm; }
     public Integer getEmployeeCount() { return employeeCount; }
     public Integer getSubscriberCount() { return subscriberCount; }

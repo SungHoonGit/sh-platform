@@ -79,6 +79,10 @@ opendart:
   base-url: ${OPENDART_BASE_URL:https://opendart.fss.or.kr}
   api-key: ${OPENDART_API_KEY:}
 
+juso:
+  base-url: ${JUSO_BASE_URL:https://business.juso.go.kr}
+  confirm-key: ${JUSO_CONFIRM_KEY:}
+
 company-insight:
   sync:
     enabled: ${COMPANY_INSIGHT_SYNC_ENABLED:true}

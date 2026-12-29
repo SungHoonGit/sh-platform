@@ -49,9 +49,9 @@ class NpsImportServiceImplTest {
     void importApiSavesRowsAndWorkplaceAddress() {
         when(apiClient.resolveUddi()).thenReturn("uddi:test");
         when(apiClient.fetchPage("uddi:test", 1, 2)).thenReturn(new NpsApiClient.PageResult(List.of(
-                new NpsApiClient.NpsRow("1208800767", "테스트상사", "서울시 중구 세종대로 1", "04524",
+                new NpsApiClient.NpsRow("1208800767", "테스트상사", "서울시 중구 세종대로 1", "04524", null,
                         10, 100000L, 1, 1, "202611", "uddi:test"),
-                new NpsApiClient.NpsRow("1208800768", "테스트상사2", "서울시 중구 세종대로 2", "04525",
+                new NpsApiClient.NpsRow("1208800768", "테스트상사2", "서울시 중구 세종대로 2", "04525", null,
                         5, 50000L, 0, 0, "202611", "uddi:test")), 2));
         when(npsRepository.existsByBizNoAndReferenceYyyymmAndWorkplaceNameNorm(anyString(), anyString(), anyString()))
                 .thenReturn(false);
@@ -79,7 +79,7 @@ class NpsImportServiceImplTest {
         when(npsRepository.findHistoryCandidates(12, 100)).thenReturn(List.<Object[]>of(
                 new Object[] {7L, "1208800767", 1L}));
         when(apiClient.fetchByBizNo("uddi:test", "1208800767")).thenReturn(List.of(
-                new NpsApiClient.NpsRow("1208800767", "테스트상사", "서울시 중구 세종대로 1", "04524",
+                new NpsApiClient.NpsRow("1208800767", "테스트상사", "서울시 중구 세종대로 1", "04524", null,
                         10, 100000L, 1, 1, "202610", "uddi:test")));
         when(npsRepository.existsByBizNoAndReferenceYyyymmAndWorkplaceNameNorm(anyString(), anyString(), anyString()))
                 .thenReturn(false);
@@ -99,7 +99,7 @@ class NpsImportServiceImplTest {
     void importSnapshotWritesPagesThroughBulkWriter() {
         when(apiClient.resolveUddi()).thenReturn("uddi:test");
         List<NpsApiClient.NpsRow> rows = List.of(
-                new NpsApiClient.NpsRow("1208800767", "테스트상사", "서울시 중구 세종대로 1", "04524",
+                new NpsApiClient.NpsRow("1208800767", "테스트상사", "서울시 중구 세종대로 1", "04524", null,
                         10, 100000L, 1, 1, "202611", "uddi:test"));
         when(apiClient.fetchPage("uddi:test", 1, 1000)).thenReturn(new NpsApiClient.PageResult(rows, 1));
         when(bulkWriter.writePage(rows))

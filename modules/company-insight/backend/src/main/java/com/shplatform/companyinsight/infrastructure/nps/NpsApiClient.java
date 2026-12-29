@@ -162,11 +162,14 @@ public class NpsApiClient {
                 "사업장지번상세주소", "wkplltnodtlddaddr", "사업장주소", "address"));
         String ref = digits(find(row, "자료생성년월", "datacrtym"));
         if (ref == null || ref.length() < 6) ref = null;
+        String legalCode = digits(find(row, "고객법정동주소코드", "법정동주소코드", "legalcode"));
+        if (legalCode != null && legalCode.length() != 10) legalCode = null;
         return new NpsRow(
                 bizNo,
                 name,
                 address,
                 digits(find(row, "우편번호", "zip")),
+                legalCode,
                 toInt(find(row, "가입자수", "jnngpcnt")),
                 toLong(find(row, "당월고지금액", "crrmmntcamt")),
                 toInt(find(row, "신규취득자수", "nwacqzrcnt")),
@@ -235,6 +238,7 @@ public class NpsApiClient {
             String workplaceName,
             String addressText,
             String postalCode,
+            String legalCode,
             Integer subscriberCount,
             Long monthlyCharge,
             Integer newJoinCount,

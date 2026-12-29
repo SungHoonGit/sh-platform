@@ -50,6 +50,15 @@ public class CompanyAddressEntity {
     @Column(name = "geocode_source", length = 50)
     private String geocodeSource;
 
+    @Column(name = "legal_code", length = 10)
+    private String legalCode;
+
+    @Column(name = "legal_source", length = 30)
+    private String legalSource;
+
+    @Column(name = "legal_matched_at")
+    private LocalDateTime legalMatchedAt;
+
     @Column(name = "is_primary", nullable = false)
     private Boolean isPrimary = Boolean.FALSE;
 
@@ -71,6 +80,19 @@ public class CompanyAddressEntity {
     public BigDecimal getLongitude() { return longitude; }
     public String getGeocodeStatus() { return geocodeStatus; }
     public String getGeocodeSource() { return geocodeSource; }
+    public String getLegalCode() { return legalCode; }
+    public String getLegalSource() { return legalSource; }
+    public LocalDateTime getLegalMatchedAt() { return legalMatchedAt; }
+    public void setLegalCode(String legalCode) { this.legalCode = legalCode; }
+    public void setLegalSource(String legalSource) { this.legalSource = legalSource; }
+    public void setLegalMatchedAt(LocalDateTime legalMatchedAt) { this.legalMatchedAt = legalMatchedAt; }
+
+    /** 법정동 코드를 반영한다. */
+    public void applyLegalCode(String code, String source) {
+        this.legalCode = code;
+        this.legalSource = source;
+        this.legalMatchedAt = LocalDateTime.now();
+    }
     public Boolean getIsPrimary() { return isPrimary; }
     public String getSourceCode() { return sourceCode; }
 

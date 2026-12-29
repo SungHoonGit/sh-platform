@@ -363,6 +363,21 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
     }
   };
 
+  const mapLegalCodes = async () => {
+    setBatchStarting(true);
+    setBatchError("");
+    setRegionMessage("");
+    try {
+      const res = await apiPost<{ requested: number; localMatched: number; jusoMatched: number; unmatched: number }>(
+        "/admin/regions/map-addresses?limit=20000&useJuso=true", {});
+      setRegionMessage(`법정동 매핑 ${res.localMatched.toLocaleString() + res.jusoMatched.toLocaleString()}건 완료 (미매핑 ${res.unmatched.toLocaleString()}건)`);
+    } catch (err) {
+      setBatchError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBatchStarting(false);
+    }
+  };
+
   const startFullRefresh = async () => {
     setBatchStarting(true);
     setBatchError("");
@@ -414,6 +429,14 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
               className="rounded-lg bg-slate-600 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
             >
               법정동 코드 동기화
+            </button>
+            <button
+              type="button"
+              onClick={mapLegalCodes}
+              disabled={batchRunning || batchStarting}
+              className="rounded-lg bg-teal-600 px-4 py-2 text-sm font-medium text-white hover:bg-teal-700 disabled:opacity-50"
+            >
+              주소 법정동 매핑
             </button>
             <button
               type="button"
