@@ -176,6 +176,7 @@ jobs:
               SELECT COUNT(*) AS legal_districts FROM legal_districts;
               SELECT COUNT(*) AS addr_total, SUM(legal_code IS NOT NULL) AS legal_mapped, SUM(legal_code IS NULL) AS legal_unmapped FROM company_addresses;
               SELECT legal_source, COUNT(*) AS cnt FROM company_addresses WHERE legal_code IS NOT NULL GROUP BY legal_source;
+              SELECT SUBSTRING(a.legal_code,1,2) AS code, COUNT(DISTINCT a.company_id) AS cnt, AVG(COALESCE(a.latitude,p.latitude)) AS lat, AVG(COALESCE(a.longitude,p.longitude)) AS lng, MAX(d.locallow_nm) AS nm FROM company_addresses a LEFT JOIN postal_code_centroids p ON p.postal_code=a.postal_code LEFT JOIN legal_districts d ON d.region_cd=CONCAT(SUBSTRING(a.legal_code,1,2),'00000000') WHERE a.legal_code IS NOT NULL AND COALESCE(a.latitude,p.latitude) BETWEEN 33 AND 39.5 AND COALESCE(a.longitude,p.longitude) BETWEEN 124 AND 132 GROUP BY SUBSTRING(a.legal_code,1,2) ORDER BY cnt DESC LIMIT 20;
             " 2>&1 ) || true
             echo "-- recent company-insight sync logs --"
             sudo journalctl -u sh-platform-company-insight --no-pager -n 400 2>&1 | grep -aE "sync done|auto sync|Geocode|geocode|OpenDART|failed companyId|KCOMWEL|FSC" | tail -40 || true
