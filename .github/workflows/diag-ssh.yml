@@ -171,6 +171,12 @@ jobs:
                SELECT COUNT(*) AS addr_total, SUM(legal_code IS NOT NULL) AS legal_mapped, SUM(legal_code IS NULL) AS legal_unmapped FROM company_addresses;
                SELECT legal_source, COUNT(*) AS cnt FROM company_addresses WHERE legal_code IS NOT NULL GROUP BY legal_source;
              " 2>&1 ) || true
+            echo "-- legal district mapping stats --"
+            ( set -a; . /home/ubuntu/sh-platform/.env 2>/dev/null; set +a; MYSQL_PWD="${DB_PASS:-$DB_PASSWORD}" mysql -h "${DB_HOST:-10.0.0.39}" -u "${DB_USERNAME:-sh_user}" company_insight -e "
+              SELECT COUNT(*) AS legal_districts FROM legal_districts;
+              SELECT COUNT(*) AS addr_total, SUM(legal_code IS NOT NULL) AS legal_mapped, SUM(legal_code IS NULL) AS legal_unmapped FROM company_addresses;
+              SELECT legal_source, COUNT(*) AS cnt FROM company_addresses WHERE legal_code IS NOT NULL GROUP BY legal_source;
+            " 2>&1 ) || true
             echo "-- recent company-insight sync logs --"
             sudo journalctl -u sh-platform-company-insight --no-pager -n 400 2>&1 | grep -aE "sync done|auto sync|Geocode|geocode|OpenDART|failed companyId|KCOMWEL|FSC" | tail -40 || true
             echo "-- Naver geocode smoke (headers masked) --"
