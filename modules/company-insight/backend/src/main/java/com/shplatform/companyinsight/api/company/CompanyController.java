@@ -52,6 +52,17 @@ public class CompanyController {
         return ResponseEntity.ok(ApiResponse.success(companyService.mapPoints(swLat, swLng, neLat, neLng, limit)));
     }
 
+    @GetMapping("/map/clusters")
+    @Operation(summary = "Aggregate companies by legal district level for low-zoom map clusters")
+    public ResponseEntity<ApiResponse<List<CompanyService.CompanyMapCluster>>> mapClusters(
+            @RequestParam(name = "swLat") double swLat,
+            @RequestParam(name = "swLng") double swLng,
+            @RequestParam(name = "neLat") double neLat,
+            @RequestParam(name = "neLng") double neLng,
+            @RequestParam(name = "zoom", required = false, defaultValue = "7") int zoom) {
+        return ResponseEntity.ok(ApiResponse.success(companyService.mapClusters(swLat, swLng, neLat, neLng, zoom)));
+    }
+
     @GetMapping("/{id}")
     @Operation(summary = "Get company detail")
     public ResponseEntity<ApiResponse<CompanyService.CompanyDetail>> get(@PathVariable("id") Long id) {

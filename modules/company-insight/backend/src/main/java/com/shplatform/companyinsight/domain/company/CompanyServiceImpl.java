@@ -83,6 +83,40 @@ public class CompanyServiceImpl implements CompanyService {
     }
 
     @Override
+    public List<CompanyMapCluster> mapClusters(double swLat, double swLng, double neLat, double neLng, int zoom) {
+        String level;
+        int prefixLen;
+        String zeros;
+        if (zoom <= 8) {
+            level = "SIDO";
+            prefixLen = 2;
+            zeros = "00000000";
+        } else if (zoom <= 11) {
+            level = "SGG";
+            prefixLen = 5;
+            zeros = "00000";
+        } else {
+            level = "EMD";
+            prefixLen = 8;
+            zeros = "00";
+        }
+        String clusterLevel = level;
+        return companyRepository.findLegalClusters(swLat, swLng, neLat, neLng, prefixLen, zeros).stream()
+                .map(r -> toMapCluster(clusterLevel, r))
+                .toList();
+    }
+
+    private CompanyMapCluster toMapCluster(String level, Object[] r) {
+        return new CompanyMapCluster(
+                level,
+                (String) r[0],
+                r[4] == null ? (String) r[0] : (String) r[4],
+                ((Number) r[1]).longValue(),
+                r[2] == null ? null : ((Number) r[2]).doubleValue(),
+                r[3] == null ? null : ((Number) r[3]).doubleValue());
+    }
+
+    @Override
     public List<CompanyMapPoint> searchMapPoints(String q, String type, int limit) {
         String keyword = q == null ? "" : q.trim();
         if (keyword.isEmpty()) {

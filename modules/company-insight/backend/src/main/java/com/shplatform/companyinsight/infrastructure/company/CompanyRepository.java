@@ -205,4 +205,29 @@ public interface CompanyRepository extends JpaRepository<CompanyEntity, Long> {
             """, nativeQuery = true)
     List<Object[]> findMapPoints(@Param("swLat") double swLat, @Param("swLng") double swLng,
             @Param("neLat") double neLat, @Param("neLng") double neLng, @Param("limit") int limit);
+
+    /**
+     * 법정동 코드 접두 단위로 회사 수를 집계한다(좌표 또는 우편번호 중심점 기준 bbox 필터).
+     *
+     * @return [prefix_code, company_count, avg_lat, avg_lng, region_name]
+     */
+    @Query(value = """
+            SELECT SUBSTRING(a.legal_code, 1, :prefixLen) AS code,
+                   COUNT(DISTINCT a.company_id) AS cnt,
+                   AVG(COALESCE(a.latitude, p.latitude)) AS lat,
+                   AVG(COALESCE(a.longitude, p.longitude)) AS lng,
+                   COALESCE(MAX(d.locallow_nm), SUBSTRING(a.legal_code, 1, :prefixLen)) AS nm
+            FROM company_addresses a
+            LEFT JOIN postal_code_centroids p ON p.postal_code = a.postal_code
+            LEFT JOIN legal_districts d ON d.region_cd = CONCAT(SUBSTRING(a.legal_code, 1, :prefixLen), :zeros)
+            WHERE a.legal_code IS NOT NULL
+              AND COALESCE(a.latitude, p.latitude) BETWEEN :swLat AND :neLat
+              AND COALESCE(a.longitude, p.longitude) BETWEEN :swLng AND :neLng
+            GROUP BY SUBSTRING(a.legal_code, 1, :prefixLen)
+            ORDER BY cnt DESC
+            LIMIT 500
+            """, nativeQuery = true)
+    List<Object[]> findLegalClusters(@Param("swLat") double swLat, @Param("swLng") double swLng,
+            @Param("neLat") double neLat, @Param("neLng") double neLng,
+            @Param("prefixLen") int prefixLen, @Param("zeros") String zeros);
 }

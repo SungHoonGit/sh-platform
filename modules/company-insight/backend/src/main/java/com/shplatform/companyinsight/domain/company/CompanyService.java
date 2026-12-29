@@ -47,6 +47,18 @@ public interface CompanyService {
     List<CompanyMapPoint> mapPoints(double swLat, double swLng, double neLat, double neLng, int limit);
 
     /**
+     * 지도 줌 레벨에 맞는 법정동 단위 클러스터를 집계한다.
+     *
+     * @param swLat 남서쪽 위도
+     * @param swLng 남서쪽 경도
+     * @param neLat 북동쪽 위도
+     * @param neLng 북동쪽 경도
+     * @param zoom 지도 줌 레벨(7 이하 시도, 9~11 시군구, 12 이상 읍면동)
+     * @return 지역 클러스터 목록(회사 수, 중심 좌표 포함)
+     */
+    List<CompanyMapCluster> mapClusters(double swLat, double swLng, double neLat, double neLng, int zoom);
+
+    /**
      * 검색어·유형으로 좌표가 있는 회사를 검색한다(지도 마커용).
      *
      * @param q 검색어(부분일치)
@@ -60,6 +72,9 @@ public interface CompanyService {
 
     record CompanyMapPoint(Long companyId, String displayName, Double latitude, Double longitude, String addressText,
                            String buildingKey, String companyStatus, String industryName, Integer employeeCount) {}
+
+    record CompanyMapCluster(String level, String regionCode, String regionName, long count,
+                             Double latitude, Double longitude) {}
 
     record CompanyAddressView(String addressType, String addressText, String workplaceName, String postalCode,
                               Double latitude, Double longitude, String geocodeSource, boolean primary) {}

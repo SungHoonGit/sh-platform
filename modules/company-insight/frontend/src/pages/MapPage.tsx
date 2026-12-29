@@ -12,6 +12,14 @@ type MapPoint = {
   industryName?: string | null;
   employeeCount?: number | null;
 };
+type MapCluster = {
+  level: string;
+  regionCode: string;
+  regionName: string;
+  count: number;
+  latitude: number | null;
+  longitude: number | null;
+};
 type SearchType = "ALL" | "NAME" | "BIZ_NO" | "ADDRESS" | "INDUSTRY";
 
 const SEARCH_TYPES: { value: SearchType; label: string }[] = [
@@ -138,7 +146,7 @@ function clusterStyle(kind: ClusterKind, count: number): ClusterStyle {
 
 function clusterIcon(kind: ClusterKind, count: number): { content: string; style: ClusterStyle } {
   const style = clusterStyle(kind, count);
-  const label = kind === "building" ? `${count}곳` : String(count);
+  const label = kind === "building" ? `${count}곳` : count >= 10000 ? `${Math.round(count / 1000)}k` : formatNumber(count);
   const radius = style.shape === "circle" ? "9999px" : "8px";
   const content = `<div style="cursor:pointer;display:flex;align-items:center;justify-content:center;width:${style.size}px;height:${style.size}px;border-radius:${radius};background:${style.bg};color:#fff;font-size:11px;font-weight:700;border:2px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,0.35)">${label}</div>`;
   return { content, style };
@@ -185,6 +193,7 @@ export default function MapPage() {
   const [selectedBuilding, setSelectedBuilding] = useState<string | null>(initialHash.building ?? null);
   const [selectedCompanyId, setSelectedCompanyId] = useState<number | null>(initialHash.company ?? null);
   const [viewportLimited, setViewportLimited] = useState(false);
+  const [clusterCount, setClusterCount] = useState<number | null>(null);
 
   useEffect(() => {
     appliedRef.current = applied;
@@ -309,10 +318,49 @@ export default function MapPage() {
       });
 
       setPoints(next);
+      setClusterCount(null);
       if (focusFirst && next[0]) {
         map.setCenter(new maps.LatLng(next[0].latitude, next[0].longitude));
         map.setZoom(SEARCH_FOCUS_ZOOM);
       }
+    },
+    [select],
+  );
+
+  const renderClusters = useCallback(
+    (clusters: MapCluster[]) => {
+      const maps = mapsRef.current;
+      const map = mapRef.current;
+      if (!maps || !map) return;
+
+      markersRef.current.forEach((marker) => marker.setMap(null));
+      markersRef.current = [];
+      pointsRef.current = [];
+
+      const zoom = map.getZoom();
+      markersRef.current = clusters
+        .filter((cluster) => cluster.latitude != null && cluster.longitude != null)
+        .map((cluster) => {
+          const icon = clusterIcon("area", cluster.count);
+          const marker = new maps.Marker({
+            position: new maps.LatLng(cluster.latitude as number, cluster.longitude as number),
+            map,
+            title: `${cluster.regionName} ${formatNumber(cluster.count)}곳`,
+            icon: {
+              content: icon.content,
+              size: new maps.Size(icon.style.size, icon.style.size),
+              anchor: new maps.Point(icon.style.size / 2, icon.style.size / 2),
+            },
+          });
+          maps.Event.addListener(marker, "click", () => {
+            select(null, null);
+            map.morph(new maps.LatLng(cluster.latitude as number, cluster.longitude as number), Math.min(zoom + 2, 18));
+          });
+          return marker;
+        });
+
+      setPoints([]);
+      setClusterCount(clusters.length);
     },
     [select],
   );
@@ -326,6 +374,17 @@ export default function MapPage() {
     const sw = bounds.getMin();
     const ne = bounds.getMax();
     try {
+      const zoom = map.getZoom();
+      if (zoom <= AREA_CLUSTER_MAX_ZOOM) {
+        const clusters = await apiGet<MapCluster[]>(
+          `/companies/map/clusters?swLat=${sw.lat()}&swLng=${sw.lng()}&neLat=${ne.lat()}&neLng=${ne.lng()}&zoom=${zoom}`,
+        );
+        if (seq !== viewportSeqRef.current || appliedRef.current.q) return;
+        setViewportLimited(false);
+        renderClusters(Array.isArray(clusters) ? clusters : []);
+        setStatus("");
+        return;
+      }
       const data = await apiGet<MapPoint[]>(
         `/companies/map?swLat=${sw.lat()}&swLng=${sw.lng()}&neLat=${ne.lat()}&neLng=${ne.lng()}&limit=${MAP_POINT_LIMIT}`,
       );
@@ -338,7 +397,7 @@ export default function MapPage() {
       if (seq !== viewportSeqRef.current) return;
       setStatus("지도 데이터를 불러오지 못했습니다.");
     }
-  }, [renderPoints]);
+  }, [renderClusters, renderPoints]);
 
   const loadSearch = useCallback(
     async (keyword: string, searchType: SearchType) => {
@@ -476,7 +535,7 @@ export default function MapPage() {
     <div className="mx-auto max-w-6xl px-6 py-8">
       <div className="flex items-baseline justify-between">
         <h1 className="text-2xl font-bold text-slate-900">지도</h1>
-        <span className="text-sm text-slate-500">{clientId ? `${points.length}개 표시` : ""}</span>
+        <span className="text-sm text-slate-500">{clientId ? (clusterCount != null ? `${clusterCount}개 지역` : `${points.length}개 표시`) : ""}</span>
       </div>
       <p className="mt-2 text-sm text-slate-600">
         회사명·사업자번호·주소·업종으로 검색하거나 현재 지도 영역의 회사를 확인할 수 있습니다. 인접 마커는

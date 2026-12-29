@@ -72,6 +72,36 @@ class CompanyServiceImplTest {
     }
 
     @Test
+    void mapClustersUsesSidoLevelAtLowZoom() {
+        when(companyRepository.findLegalClusters(37.0, 126.0, 38.0, 128.0, 2, "00000000"))
+                .thenReturn(List.<Object[]>of(new Object[] {
+                        "11", new java.math.BigInteger("1200"), new BigDecimal("37.5665"), new BigDecimal("126.9780"), "서울특별시"
+                }));
+
+        List<CompanyService.CompanyMapCluster> clusters = service.mapClusters(37.0, 126.0, 38.0, 128.0, 7);
+
+        assertThat(clusters).containsExactly(
+                new CompanyService.CompanyMapCluster("SIDO", "11", "서울특별시", 1200L, 37.5665, 126.9780));
+    }
+
+    @Test
+    void mapClustersUsesSggAndEmdLevels() {
+        when(companyRepository.findLegalClusters(37.0, 126.0, 38.0, 128.0, 5, "00000"))
+                .thenReturn(List.<Object[]>of(new Object[] {
+                        "11680", 350L, new BigDecimal("37.5173"), new BigDecimal("127.0475"), "강남구"
+                }));
+        when(companyRepository.findLegalClusters(37.0, 126.0, 38.0, 128.0, 8, "00"))
+                .thenReturn(List.<Object[]>of(new Object[] {
+                        "11680101", 42L, new BigDecimal("37.4955"), new BigDecimal("127.0334"), "역삼동"
+                }));
+
+        assertThat(service.mapClusters(37.0, 126.0, 38.0, 128.0, 10)).containsExactly(
+                new CompanyService.CompanyMapCluster("SGG", "11680", "강남구", 350L, 37.5173, 127.0475));
+        assertThat(service.mapClusters(37.0, 126.0, 38.0, 128.0, 13)).containsExactly(
+                new CompanyService.CompanyMapCluster("EMD", "11680101", "역삼동", 42L, 37.4955, 127.0334));
+    }
+
+    @Test
     void searchReturnsEmptyForBlankKeyword() {
         assertThat(service.search("  ", 10)).isEmpty();
     }
