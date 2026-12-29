@@ -164,8 +164,6 @@ class CompanyServiceImplTest {
                 "111", org.springframework.data.domain.PageRequest.of(0, 50))).thenReturn(List.of(byBiz, byName));
         when(companyRepository.findByIndustryNameContainingIgnoreCaseOrderByDisplayNameAsc(
                 "111", org.springframework.data.domain.PageRequest.of(0, 50))).thenReturn(List.of());
-        when(companyRepository.searchByAddressText(
-                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(List.of());
 
         List<CompanyService.CompanySummary> result = service.search("111", "ALL", 50);
 
