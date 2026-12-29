@@ -171,6 +171,16 @@ jobs:
                SELECT COUNT(*) AS addr_total, SUM(legal_code IS NOT NULL) AS legal_mapped, SUM(legal_code IS NULL) AS legal_unmapped FROM company_addresses;
                SELECT legal_source, COUNT(*) AS cnt FROM company_addresses WHERE legal_code IS NOT NULL GROUP BY legal_source;
              " 2>&1 ) || true
+            echo "-- P4 sample probe --"
+            echo "-- localdata ALL zip HEAD --"
+            curl -sI "https://localdata.go.kr/datafile/LOCALDATA_ALL_CSV.zip" | head -20 || true
+            echo "-- FTC regional download page grep --"
+            curl -s -A "Mozilla/5.0" "https://www.ftc.go.kr/www/sub.do?key=255" | grep -oE 'fileName=[^"]*\.zip' | head -20 || true
+            curl -s -A "Mozilla/5.0" "https://www.ftc.go.kr/www/sub.do?key=255" | grep -oE 'href="[^"]*\.zip[^"]*"' | head -10 || true
+            echo "-- data.go.kr 15002150 file list ajax candidates --"
+            curl -s -A "Mozilla/5.0" "https://www.data.go.kr/data/15002150/fileData.do" | grep -oE '"/[a-zA-Z0-9/_.-]*[Ff]ile[a-zA-Z0-9/_.-]*"' | sort -u | head -20 || true
+            echo "-- sbiz stores count --"
+            ( set -a; . /home/ubuntu/sh-platform/.env 2>/dev/null; set +a; MYSQL_PWD="${DB_PASS:-$DB_PASSWORD}" mysql -h "${DB_HOST:-10.0.0.39}" -u "${DB_USERNAME:-sh_user}" company_insight -e "SELECT COUNT(*) AS sbiz_stores FROM sbiz_stores; SELECT inds_scls_nm, COUNT(*) AS cnt FROM sbiz_stores GROUP BY inds_scls_nm ORDER BY cnt DESC LIMIT 5;" 2>&1 ) || true
             echo "-- legal district mapping stats --"
             ( set -a; . /home/ubuntu/sh-platform/.env 2>/dev/null; set +a; MYSQL_PWD="${DB_PASS:-$DB_PASSWORD}" mysql -h "${DB_HOST:-10.0.0.39}" -u "${DB_USERNAME:-sh_user}" company_insight -e "
               SELECT COUNT(*) AS legal_districts FROM legal_districts;
