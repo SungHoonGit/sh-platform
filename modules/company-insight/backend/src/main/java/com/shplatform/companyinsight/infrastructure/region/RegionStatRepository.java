@@ -17,4 +17,6 @@ public interface RegionStatRepository extends JpaRepository<RegionStatEntity, Lo
     List<RegionStatEntity> findByLevelWithinBounds(@Param("level") String level,
                                                    @Param("swLat") double swLat, @Param("neLat") double neLat,
                                                    @Param("swLng") double swLng, @Param("neLng") double neLng);
+
+    long countByLevel(String level);
 }

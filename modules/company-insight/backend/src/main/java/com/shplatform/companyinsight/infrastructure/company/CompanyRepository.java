@@ -160,6 +160,14 @@ public interface CompanyRepository extends JpaRepository<CompanyEntity, Long> {
     List<CompanyEntity> searchCompanies(@Param("q") String q, @Param("digits") String digits,
             @Param("type") String type, Pageable pageable);
 
+    @Query("""
+            SELECT DISTINCT c FROM CompanyEntity c
+            JOIN CompanyAddressEntity a ON a.companyId = c.id
+            WHERE a.addressText LIKE CONCAT('%', :q, '%')
+            ORDER BY c.displayName ASC
+            """)
+    List<CompanyEntity> searchByAddressText(@Param("q") String q, Pageable pageable);
+
     /**
      * 검색어·유형으로 좌표가 있는 회사를 조회한다(지도 마커용).
      *

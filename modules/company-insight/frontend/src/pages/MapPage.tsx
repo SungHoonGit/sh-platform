@@ -521,12 +521,13 @@ export default function MapPage() {
   const scopedPoints = selectedBuilding
     ? points.filter((point) => buildingKeyOf(point) === selectedBuilding)
     : points;
-  const sortedPoints = [...scopedPoints].sort(
+  const dedupedPoints = [...new Map(scopedPoints.map((point) => [point.companyId, point])).values()];
+  const sortedPoints = [...dedupedPoints].sort(
     (a, b) =>
       Number(b.companyStatus === "ACTIVE") - Number(a.companyStatus === "ACTIVE") ||
       a.displayName.localeCompare(b.displayName, "ko"),
   );
-  const activeCount = scopedPoints.filter((point) => point.companyStatus === "ACTIVE").length;
+  const activeCount = dedupedPoints.filter((point) => point.companyStatus === "ACTIVE").length;
   const selectedBuildingAddress = selectedBuilding
     ? (points.find((point) => buildingKeyOf(point) === selectedBuilding)?.addressText ?? null)
     : null;
@@ -608,7 +609,7 @@ export default function MapPage() {
 
           <div className="mt-3 flex items-baseline justify-between gap-2">
             <h2 className="text-sm font-semibold text-slate-900">영업 중 법인 {activeCount}곳</h2>
-            <span className="text-xs text-slate-500">전체 {scopedPoints.length}곳</span>
+            <span className="text-xs text-slate-500">전체 {dedupedPoints.length}곳</span>
           </div>
 
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500">

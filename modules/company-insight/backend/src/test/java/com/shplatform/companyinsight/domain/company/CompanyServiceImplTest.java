@@ -106,6 +106,7 @@ class CompanyServiceImplTest {
 
     @Test
     void mapClustersPrefersPrecomputedStats() {
+        when(regionStatRepository.countByLevel("SIDO")).thenReturn(1L);
         when(regionStatRepository.findByLevelWithinBounds("SIDO", 37.0, 38.0, 126.0, 128.0))
                 .thenReturn(List.of(new com.shplatform.companyinsight.infrastructure.region.RegionStatEntity(
                         "SIDO", "11", "서울특별시", 14922L, new BigDecimal("37.5300935"), new BigDecimal("126.9928202"))));
@@ -141,6 +142,34 @@ class CompanyServiceImplTest {
         assertThat(points).containsExactly(
                 new CompanyService.CompanyMapPoint(1L, "삼성전자", 37.5, 127.0, "경기 수원시", "경기수원시",
                         "ACTIVE", "반도체", 5000));
+    }
+
+    @Test
+    void searchAllMergesCompanyFieldFinders() {
+        CompanyEntity byName = mock(CompanyEntity.class);
+        when(byName.getId()).thenReturn(2L);
+        when(byName.getDisplayName()).thenReturn("이너인포");
+        when(byName.getBizNo()).thenReturn("1111111111");
+        when(byName.getCompanyStatus()).thenReturn("ACTIVE");
+        when(byName.getIndustryName()).thenReturn("소프트웨어");
+        CompanyEntity byBiz = mock(CompanyEntity.class);
+        when(byBiz.getId()).thenReturn(1L);
+        when(byBiz.getDisplayName()).thenReturn("가나다");
+        when(byBiz.getBizNo()).thenReturn("1111111111");
+        when(byBiz.getCompanyStatus()).thenReturn("ACTIVE");
+        when(byBiz.getIndustryName()).thenReturn("서비스");
+        when(companyRepository.findByDisplayNameContainingIgnoreCaseOrderByDisplayNameAsc(
+                "111", org.springframework.data.domain.PageRequest.of(0, 50))).thenReturn(List.of(byName));
+        when(companyRepository.findByBizNoContainingOrderByDisplayNameAsc(
+                "111", org.springframework.data.domain.PageRequest.of(0, 50))).thenReturn(List.of(byBiz, byName));
+        when(companyRepository.findByIndustryNameContainingIgnoreCaseOrderByDisplayNameAsc(
+                "111", org.springframework.data.domain.PageRequest.of(0, 50))).thenReturn(List.of());
+        when(companyRepository.searchByAddressText(
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
+
+        List<CompanyService.CompanySummary> result = service.search("111", "ALL", 50);
+
+        assertThat(result.stream().map(CompanyService.CompanySummary::id).toList()).containsExactly(1L, 2L);
     }
 
     @Test

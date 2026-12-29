@@ -79,8 +79,30 @@ public class CompanyServiceImpl implements CompanyService {
                     digits, PageRequest.of(0, size));
             case "INDUSTRY" -> companyRepository.findByIndustryNameContainingIgnoreCaseOrderByDisplayNameAsc(
                     keyword, PageRequest.of(0, size));
-            default -> companyRepository.searchCompanies(keyword, digits, normalized, PageRequest.of(0, size));
+            case "ADDRESS" -> companyRepository.searchByAddressText(keyword, PageRequest.of(0, size));
+            default -> searchAll(keyword, digits, size);
         };
+    }
+
+    private List<CompanyEntity> searchAll(String keyword, String digits, int size) {
+        Map<Long, CompanyEntity> merged = new LinkedHashMap<>();
+        companyRepository.findByDisplayNameContainingIgnoreCaseOrderByDisplayNameAsc(keyword, PageRequest.of(0, size))
+                .forEach(c -> merged.putIfAbsent(c.getId(), c));
+        if (!digits.isEmpty()) {
+            companyRepository.findByBizNoContainingOrderByDisplayNameAsc(digits, PageRequest.of(0, size))
+                    .forEach(c -> merged.putIfAbsent(c.getId(), c));
+        }
+        companyRepository.findByIndustryNameContainingIgnoreCaseOrderByDisplayNameAsc(keyword, PageRequest.of(0, size))
+                .forEach(c -> merged.putIfAbsent(c.getId(), c));
+        if (merged.size() < size) {
+            companyRepository.searchByAddressText(keyword, PageRequest.of(0, size))
+                    .forEach(c -> merged.putIfAbsent(c.getId(), c));
+        }
+        return merged.values().stream()
+                .sorted(java.util.Comparator.comparing(CompanyEntity::getDisplayName,
+                        java.util.Comparator.nullsLast(String::compareTo)))
+                .limit(size)
+                .toList();
     }
 
     @Override
@@ -117,9 +139,8 @@ public class CompanyServiceImpl implements CompanyService {
             zeros = "00";
         }
         String clusterLevel = level;
-        List<RegionStatEntity> stats = regionStatRepository.findByLevelWithinBounds(level, swLat, neLat, swLng, neLng);
-        if (!stats.isEmpty()) {
-            return stats.stream()
+        if (regionStatRepository.countByLevel(level) > 0) {
+            return regionStatRepository.findByLevelWithinBounds(level, swLat, neLat, swLng, neLng).stream()
                     .map(s -> new CompanyMapCluster(clusterLevel, s.getRegionCode(),
                             s.getRegionName() == null || s.getRegionName().isBlank() ? s.getRegionCode() : s.getRegionName(),
                             s.getCompanyCount(),
