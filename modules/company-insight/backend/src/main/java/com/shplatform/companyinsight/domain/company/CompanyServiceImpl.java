@@ -11,6 +11,8 @@ import com.shplatform.companyinsight.infrastructure.company.CompanyRepository;
 import com.shplatform.companyinsight.infrastructure.kcomwel.EmploymentInsuranceRepository;
 import com.shplatform.companyinsight.infrastructure.nps.NpsWorkplaceMonthlyEntity;
 import com.shplatform.companyinsight.infrastructure.nps.NpsWorkplaceMonthlyRepository;
+import com.shplatform.companyinsight.infrastructure.region.RegionStatEntity;
+import com.shplatform.companyinsight.infrastructure.region.RegionStatRepository;
 import com.shplatform.companyinsight.infrastructure.snapshot.SourceSnapshotEntity;
 import com.shplatform.companyinsight.infrastructure.snapshot.SourceSnapshotRepository;
 import java.util.ArrayList;
@@ -40,17 +42,20 @@ public class CompanyServiceImpl implements CompanyService {
     private final NpsWorkplaceMonthlyRepository npsRepository;
     private final SourceSnapshotRepository snapshotRepository;
     private final EmploymentInsuranceRepository insuranceRepository;
+    private final RegionStatRepository regionStatRepository;
 
     public CompanyServiceImpl(CompanyRepository companyRepository,
                               CompanyAddressRepository addressRepository,
                               NpsWorkplaceMonthlyRepository npsRepository,
                               SourceSnapshotRepository snapshotRepository,
-                              EmploymentInsuranceRepository insuranceRepository) {
+                              EmploymentInsuranceRepository insuranceRepository,
+                              RegionStatRepository regionStatRepository) {
         this.companyRepository = companyRepository;
         this.addressRepository = addressRepository;
         this.npsRepository = npsRepository;
         this.snapshotRepository = snapshotRepository;
         this.insuranceRepository = insuranceRepository;
+        this.regionStatRepository = regionStatRepository;
     }
 
     @Override
@@ -61,10 +66,21 @@ public class CompanyServiceImpl implements CompanyService {
         }
         int size = Math.max(1, Math.min(limit, 50));
         String digits = keyword.replaceAll("[^0-9]", "");
-        return companyRepository.searchCompanies(keyword, digits, normalizeType(type), PageRequest.of(0, size))
-                .stream()
-                .map(this::toSummary)
-                .toList();
+        String normalized = normalizeType(type);
+        List<CompanyEntity> companies = findCompanies(keyword, digits, normalized, size);
+        return companies.stream().map(this::toSummary).toList();
+    }
+
+    private List<CompanyEntity> findCompanies(String keyword, String digits, String normalized, int size) {
+        return switch (normalized) {
+            case "NAME" -> companyRepository.findByDisplayNameContainingIgnoreCaseOrderByDisplayNameAsc(
+                    keyword, PageRequest.of(0, size));
+            case "BIZ_NO" -> digits.isEmpty() ? List.of() : companyRepository.findByBizNoContainingOrderByDisplayNameAsc(
+                    digits, PageRequest.of(0, size));
+            case "INDUSTRY" -> companyRepository.findByIndustryNameContainingIgnoreCaseOrderByDisplayNameAsc(
+                    keyword, PageRequest.of(0, size));
+            default -> companyRepository.searchCompanies(keyword, digits, normalized, PageRequest.of(0, size));
+        };
     }
 
     @Override
@@ -101,6 +117,16 @@ public class CompanyServiceImpl implements CompanyService {
             zeros = "00";
         }
         String clusterLevel = level;
+        List<RegionStatEntity> stats = regionStatRepository.findByLevelWithinBounds(level, swLat, neLat, swLng, neLng);
+        if (!stats.isEmpty()) {
+            return stats.stream()
+                    .map(s -> new CompanyMapCluster(clusterLevel, s.getRegionCode(),
+                            s.getRegionName() == null || s.getRegionName().isBlank() ? s.getRegionCode() : s.getRegionName(),
+                            s.getCompanyCount(),
+                            s.getAvgLatitude() == null ? null : s.getAvgLatitude().doubleValue(),
+                            s.getAvgLongitude() == null ? null : s.getAvgLongitude().doubleValue()))
+                    .toList();
+        }
         return companyRepository.findLegalClusters(swLat, swLng, neLat, neLng, prefixLen, zeros).stream()
                 .map(r -> toMapCluster(clusterLevel, r))
                 .toList();
@@ -124,7 +150,15 @@ public class CompanyServiceImpl implements CompanyService {
         }
         int size = Math.max(1, Math.min(limit, 500));
         String digits = keyword.replaceAll("[^0-9]", "");
-        return companyRepository.searchMapPoints(keyword, digits, normalizeType(type), size).stream()
+        String normalized = normalizeType(type);
+        if (!"ADDRESS".equals(normalized) && !"ALL".equals(normalized)) {
+            List<Long> ids = findCompanies(keyword, digits, normalized, size).stream().map(CompanyEntity::getId).toList();
+            if (ids.isEmpty()) {
+                return List.of();
+            }
+            return companyRepository.findMapPointsByCompanyIds(ids).stream().map(this::toMapPoint).toList();
+        }
+        return companyRepository.searchMapPoints(keyword, digits, normalized, size).stream()
                 .map(this::toMapPoint)
                 .toList();
     }

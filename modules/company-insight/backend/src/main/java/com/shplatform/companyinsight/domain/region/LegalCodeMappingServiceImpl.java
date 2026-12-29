@@ -32,6 +32,7 @@ public class LegalCodeMappingServiceImpl implements LegalCodeMappingService {
     private final CompanyAddressRepository addressRepository;
     private final LegalDistrictRepository districtRepository;
     private final JusoAddressClient jusoClient;
+    private final RegionStatsService regionStatsService;
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
         Thread thread = new Thread(r, "legal-code-mapping");
@@ -42,10 +43,12 @@ public class LegalCodeMappingServiceImpl implements LegalCodeMappingService {
 
     public LegalCodeMappingServiceImpl(CompanyAddressRepository addressRepository,
                                        LegalDistrictRepository districtRepository,
-                                       JusoAddressClient jusoClient) {
+                                       JusoAddressClient jusoClient,
+                                       RegionStatsService regionStatsService) {
         this.addressRepository = addressRepository;
         this.districtRepository = districtRepository;
         this.jusoClient = jusoClient;
+        this.regionStatsService = regionStatsService;
     }
 
     @Override
@@ -59,6 +62,11 @@ public class LegalCodeMappingServiceImpl implements LegalCodeMappingService {
             executor.submit(() -> {
                 try {
                     MapResult result = mapPending(Integer.MAX_VALUE, useJuso);
+                    try {
+                        regionStatsService.refresh();
+                    } catch (RuntimeException ex) {
+                        log.warn("region stats refresh failed after mapping: {}", ex.toString());
+                    }
                     state = new MappingStatus(false, initial.startedAt(), LocalDateTime.now().toString(), result, null);
                 } catch (RuntimeException ex) {
                     log.warn("legal code mapping failed: {}", ex.toString());

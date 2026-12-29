@@ -33,6 +33,9 @@ class LegalCodeMappingServiceImplTest {
     @Mock
     private JusoAddressClient jusoClient;
 
+    @Mock
+    private RegionStatsService regionStatsService;
+
     private static LegalDistrictEntity district(String regionCd, String sido, String sgg, String umd, String ri,
                                                 String fullName, String lowName) {
         return new LegalDistrictEntity(regionCd, sido, sgg, umd, ri, fullName, lowName, "0000000000", 1, "", "");
@@ -57,7 +60,7 @@ class LegalCodeMappingServiceImplTest {
         when(jusoClient.isConfigured()).thenReturn(true);
         when(jusoClient.searchAdmCd("세종대로 209")).thenReturn(Optional.of("1111011900"));
 
-        LegalCodeMappingServiceImpl service = new LegalCodeMappingServiceImpl(addressRepository, districtRepository, jusoClient);
+        LegalCodeMappingServiceImpl service = new LegalCodeMappingServiceImpl(addressRepository, districtRepository, jusoClient, regionStatsService);
         LegalCodeMappingService.MapResult result = service.mapPending(100, true);
 
         assertThat(result).isEqualTo(new LegalCodeMappingService.MapResult(2, 1, 1, 0));
@@ -68,7 +71,7 @@ class LegalCodeMappingServiceImplTest {
 
     @Test
     void statusInitiallyNotRunning() {
-        LegalCodeMappingServiceImpl service = new LegalCodeMappingServiceImpl(addressRepository, districtRepository, jusoClient);
+        LegalCodeMappingServiceImpl service = new LegalCodeMappingServiceImpl(addressRepository, districtRepository, jusoClient, regionStatsService);
 
         LegalCodeMappingService.MappingStatus status = service.status();
 
@@ -82,7 +85,7 @@ class LegalCodeMappingServiceImplTest {
         when(districtRepository.findAll()).thenReturn(List.of());
         when(addressRepository.findUnmappedAfter(eq(0L), any(Pageable.class))).thenReturn(List.of());
 
-        LegalCodeMappingServiceImpl service = new LegalCodeMappingServiceImpl(addressRepository, districtRepository, jusoClient);
+        LegalCodeMappingServiceImpl service = new LegalCodeMappingServiceImpl(addressRepository, districtRepository, jusoClient, regionStatsService);
         LegalCodeMappingService.MapResult result = service.mapPending(100, false);
 
         assertThat(result).isEqualTo(new LegalCodeMappingService.MapResult(0, 0, 0, 0));

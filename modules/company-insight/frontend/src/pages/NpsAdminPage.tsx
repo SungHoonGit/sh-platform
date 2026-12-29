@@ -363,6 +363,20 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
     }
   };
 
+  const refreshRegionStats = async () => {
+    setBatchStarting(true);
+    setBatchError("");
+    setRegionMessage("");
+    try {
+      const res = await apiPost<number>("/admin/regions/refresh-stats", {});
+      setRegionMessage(`지도 집계 갱신 완료: ${res.toLocaleString()}행`);
+    } catch (err) {
+      setBatchError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBatchStarting(false);
+    }
+  };
+
   const mapLegalCodes = async () => {
     setBatchStarting(true);
     setBatchError("");
@@ -445,6 +459,14 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
               className="rounded-lg bg-slate-600 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
             >
               법정동 코드 동기화
+            </button>
+            <button
+              type="button"
+              onClick={refreshRegionStats}
+              disabled={batchRunning || batchStarting}
+              className="rounded-lg bg-slate-600 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
+            >
+              지도 집계 갱신
             </button>
             <button
               type="button"

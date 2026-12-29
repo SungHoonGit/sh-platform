@@ -3,6 +3,7 @@ package com.shplatform.companyinsight.api.admin;
 import com.shplatform.common.dto.ApiResponse;
 import com.shplatform.companyinsight.domain.region.LegalCodeMappingService;
 import com.shplatform.companyinsight.domain.region.LegalDistrictService;
+import com.shplatform.companyinsight.domain.region.RegionStatsService;
 import com.shplatform.companyinsight.domain.sync.SyncRunService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -24,13 +25,16 @@ public class LegalDistrictAdminController {
 
     private final LegalDistrictService legalDistrictService;
     private final LegalCodeMappingService legalCodeMappingService;
+    private final RegionStatsService regionStatsService;
     private final SyncRunService syncRunService;
 
     public LegalDistrictAdminController(LegalDistrictService legalDistrictService,
                                         LegalCodeMappingService legalCodeMappingService,
+                                        RegionStatsService regionStatsService,
                                         SyncRunService syncRunService) {
         this.legalDistrictService = legalDistrictService;
         this.legalCodeMappingService = legalCodeMappingService;
+        this.regionStatsService = regionStatsService;
         this.syncRunService = syncRunService;
     }
 
@@ -69,6 +73,14 @@ public class LegalDistrictAdminController {
     @Operation(summary = "Get async legal-code mapping status")
     public ResponseEntity<ApiResponse<LegalCodeMappingService.MappingStatus>> mappingStatus() {
         return ResponseEntity.ok(ApiResponse.success(legalCodeMappingService.status()));
+    }
+
+    @PostMapping("/refresh-stats")
+    @Operation(summary = "Recompute precomputed legal-region map aggregates (region_stats)")
+    public ResponseEntity<ApiResponse<Integer>> refreshStats() {
+        return ResponseEntity.ok(ApiResponse.success(syncRunService.execute("LEGAL_DISTRICT", "STATS_REFRESH",
+                regionStatsService::refresh,
+                inserted -> new SyncRunService.RunCounts(inserted, inserted, 0, "region_stats"))));
     }
 
     @GetMapping("/search")

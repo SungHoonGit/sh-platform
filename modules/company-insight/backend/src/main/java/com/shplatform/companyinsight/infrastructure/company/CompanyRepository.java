@@ -9,6 +9,8 @@ import org.springframework.data.repository.query.Param;
 
 public interface CompanyRepository extends JpaRepository<CompanyEntity, Long> {
     List<CompanyEntity> findByDisplayNameContainingIgnoreCaseOrderByDisplayNameAsc(String q, Pageable pageable);
+    List<CompanyEntity> findByBizNoContainingOrderByDisplayNameAsc(String q, Pageable pageable);
+    List<CompanyEntity> findByIndustryNameContainingIgnoreCaseOrderByDisplayNameAsc(String q, Pageable pageable);
     Optional<CompanyEntity> findFirstByBizNo(String bizNo);
 
     @Query("SELECT COUNT(c) FROM CompanyEntity c WHERE c.bizNo IS NOT NULL AND LENGTH(TRIM(c.bizNo)) = 10")
@@ -230,4 +232,16 @@ public interface CompanyRepository extends JpaRepository<CompanyEntity, Long> {
     List<Object[]> findLegalClusters(@Param("swLat") double swLat, @Param("swLng") double swLng,
             @Param("neLat") double neLat, @Param("neLng") double neLng,
             @Param("prefixLen") int prefixLen, @Param("zeros") String zeros);
+
+    @Query(value = """
+            SELECT c.id, c.display_name, a.latitude, a.longitude, a.address_text,
+                   c.company_status, c.industry_name, c.employee_count
+            FROM company_addresses a
+            JOIN companies c ON c.id = a.company_id
+            WHERE a.latitude IS NOT NULL AND a.longitude IS NOT NULL
+              AND a.company_id IN (:ids)
+            ORDER BY a.is_primary DESC, c.display_name ASC
+            LIMIT 500
+            """, nativeQuery = true)
+    List<Object[]> findMapPointsByCompanyIds(@Param("ids") java.util.Collection<Long> ids);
 }

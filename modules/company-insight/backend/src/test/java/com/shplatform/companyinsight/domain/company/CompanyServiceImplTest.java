@@ -45,6 +45,9 @@ class CompanyServiceImplTest {
     @Mock
     private EmploymentInsuranceRepository insuranceRepository;
 
+    @Mock
+    private com.shplatform.companyinsight.infrastructure.region.RegionStatRepository regionStatRepository;
+
     @InjectMocks
     private CompanyServiceImpl service;
 
@@ -99,6 +102,45 @@ class CompanyServiceImplTest {
                 new CompanyService.CompanyMapCluster("SGG", "11680", "강남구", 350L, 37.5173, 127.0475));
         assertThat(service.mapClusters(37.0, 126.0, 38.0, 128.0, 13)).containsExactly(
                 new CompanyService.CompanyMapCluster("EMD", "11680101", "역삼동", 42L, 37.4955, 127.0334));
+    }
+
+    @Test
+    void mapClustersPrefersPrecomputedStats() {
+        when(regionStatRepository.findByLevelWithinBounds("SIDO", 37.0, 38.0, 126.0, 128.0))
+                .thenReturn(List.of(new com.shplatform.companyinsight.infrastructure.region.RegionStatEntity(
+                        "SIDO", "11", "서울특별시", 14922L, new BigDecimal("37.5300935"), new BigDecimal("126.9928202"))));
+
+        List<CompanyService.CompanyMapCluster> clusters = service.mapClusters(37.0, 126.0, 38.0, 128.0, 7);
+
+        assertThat(clusters).containsExactly(
+                new CompanyService.CompanyMapCluster("SIDO", "11", "서울특별시", 14922L, 37.5300935, 126.9928202));
+        verify(companyRepository, org.mockito.Mockito.never()).findLegalClusters(
+                org.mockito.ArgumentMatchers.anyDouble(), org.mockito.ArgumentMatchers.anyDouble(),
+                org.mockito.ArgumentMatchers.anyDouble(), org.mockito.ArgumentMatchers.anyDouble(),
+                org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyString());
+    }
+
+    @Test
+    void searchMapPointsByNameUsesCompanyIds() {
+        CompanyEntity company = mock(CompanyEntity.class);
+        when(company.getId()).thenReturn(1L);
+        when(company.getDisplayName()).thenReturn("삼성전자");
+        when(company.getBizNo()).thenReturn("1248100998");
+        when(company.getCompanyStatus()).thenReturn("ACTIVE");
+        when(company.getIndustryName()).thenReturn("반도체");
+        when(companyRepository.findByDisplayNameContainingIgnoreCaseOrderByDisplayNameAsc(
+                "삼성", org.springframework.data.domain.PageRequest.of(0, 500))).thenReturn(List.of(company));
+        when(companyRepository.findMapPointsByCompanyIds(List.of(1L)))
+                .thenReturn(List.<Object[]>of(new Object[] {
+                        1L, "삼성전자", new BigDecimal("37.5"), new BigDecimal("127.0"), "경기 수원시",
+                        "ACTIVE", "반도체", 5000
+                }));
+
+        List<CompanyService.CompanyMapPoint> points = service.searchMapPoints("삼성", "NAME", 500);
+
+        assertThat(points).containsExactly(
+                new CompanyService.CompanyMapPoint(1L, "삼성전자", 37.5, 127.0, "경기 수원시", "경기수원시",
+                        "ACTIVE", "반도체", 5000));
     }
 
     @Test
