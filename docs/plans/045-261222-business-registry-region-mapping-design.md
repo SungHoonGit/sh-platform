@@ -115,7 +115,7 @@
 - Kakao coord2regioncode 문서: https://developers.kakao.com/docs/latest/ko/local/dev-guide
 - 공정거래위원회_통신판매사업자정보파일: https://data.go.kr/data/15083251/fileData.do
 - 지방행정 인허가데이터: https://www.localdata.go.kr/
-- 관련 선행 설계: `041`, `042`, `043`, `044`
+- 관련 선행 설계: `041`, `042`, `043`, `044`. P4 수집 출처·업종 표준화·통합 설계·구현 로드맵은 `046`, `047`, `048`, `049` 참조.
 
 ---
 *작성일: 2026-12-22*
