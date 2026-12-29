@@ -78,12 +78,13 @@ public class LegalDistrictAddressParser {
             }
         }
         if (sido == null) return Optional.empty();
+        final String sidoCd = sido.getSidoCd();
 
         LegalDistrictEntity best = sido;
         int cursor = sidoIdx + sidoName.length();
 
         LegalDistrictEntity sgg = findIn(text, sggNamesBySido.getOrDefault(sido.getSidoCd(), List.of()), cursor,
-                name -> sggByKey.get(sido.getSidoCd() + "|" + name));
+                name -> sggByKey.get(sidoCd + "|" + name));
         if (sgg != null) {
             best = sgg;
             cursor = text.indexOf(sgg.getLocallowNm(), cursor) + sgg.getLocallowNm().length();
@@ -96,7 +97,7 @@ public class LegalDistrictAddressParser {
                     name -> emdByKey.get(prefix + "|" + name));
         } else {
             emd = findIn(text, emdNamesBySido.getOrDefault(sido.getSidoCd(), List.of()), cursor,
-                    name -> emdBySidoKey.get(sido.getSidoCd() + "|" + name));
+                    name -> emdBySidoKey.get(sidoCd + "|" + name));
         }
         if (emd != null) {
             best = emd;
