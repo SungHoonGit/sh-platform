@@ -183,6 +183,16 @@ jobs:
               s1=$(date +%s%N); MYSQL_PWD="${DB_PASS:-$DB_PASSWORD}" mysql -N -s -h "${DB_HOST:-10.0.0.39}" -u "${DB_USERNAME:-sh_user}" company_insight -e "SELECT COUNT(*) FROM companies WHERE display_name LIKE '%인포%';" 2>&1; s2=$(date +%s%N); echo "name_like_ms=$(( (s2-s1)/1000000 ))"; \
               s1=$(date +%s%N); MYSQL_PWD="${DB_PASS:-$DB_PASSWORD}" mysql -N -s -h "${DB_HOST:-10.0.0.39}" -u "${DB_USERNAME:-sh_user}" company_insight -e "SELECT COUNT(DISTINCT c.id) FROM companies c LEFT JOIN company_addresses a ON a.company_id=c.id WHERE LOWER(c.display_name) LIKE LOWER('%인포%') OR LOWER(a.address_text) LIKE LOWER('%인포%') OR LOWER(c.industry_name) LIKE LOWER('%인포%');" 2>&1; s2=$(date +%s%N); echo "all_mega_ms=$(( (s2-s1)/1000000 ))"; \
               MYSQL_PWD="${DB_PASS:-$DB_PASSWORD}" mysql -h "${DB_HOST:-10.0.0.39}" -u "${DB_USERNAME:-sh_user}" company_insight -e "SELECT c.display_name, COUNT(*) AS addr_cnt, COUNT(DISTINCT a.legal_code) AS regions FROM company_addresses a JOIN companies c ON c.id=a.company_id WHERE c.display_name LIKE '%백남관광%' OR c.display_name LIKE '%제이앤비%' OR c.display_name LIKE '%인포%' GROUP BY c.display_name ORDER BY addr_cnt DESC LIMIT 15;" 2>&1 ) || true
+            echo "-- bizno 1138629762 probe --"
+            ( set -a; . /home/ubuntu/sh-platform/.env 2>/dev/null; set +a; \
+              s1=$(date +%s%N); MYSQL_PWD="${DB_PASS:-$DB_PASSWORD}" mysql -N -s -h "${DB_HOST:-10.0.0.39}" -u "${DB_USERNAME:-sh_user}" company_insight -e "SELECT COUNT(DISTINCT c.id) FROM companies c JOIN company_addresses a ON a.company_id=c.id WHERE a.address_text LIKE '%이너인포%';" 2>&1; s2=$(date +%s%N); echo "address_like_ms=$(( (s2-s1)/1000000 ))"; \
+              MYSQL_PWD="${DB_PASS:-$DB_PASSWORD}" mysql -h "${DB_HOST:-10.0.0.39}" -u "${DB_USERNAME:-sh_user}" company_insight -e "
+                SELECT id, display_name, biz_no, corp_reg_no, dart_corp_code, representative_name, founded_date, employee_count, industry_name, company_status FROM companies WHERE biz_no='1138629762' OR display_name LIKE '%이너인포%';
+                SELECT a.company_id, COUNT(*) AS addr_cnt, SUM(a.legal_code IS NOT NULL) AS legal_cnt FROM company_addresses a JOIN companies c ON c.id=a.company_id WHERE c.biz_no='1138629762' OR c.display_name LIKE '%이너인포%' GROUP BY a.company_id;
+                SELECT reference_yyyymm, workplace_name, subscriber_count, employee_count, legal_code FROM nps_workplace_monthly WHERE biz_no='1138629762' ORDER BY reference_yyyymm DESC LIMIT 14;
+                SELECT s.source_code, COUNT(*) AS cnt FROM source_snapshots s JOIN companies c ON c.id=s.company_id WHERE c.biz_no='1138629762' GROUP BY s.source_code;
+                SELECT s.snapshot_key, LEFT(s.payload_json, 600) AS payload_head FROM source_snapshots s JOIN companies c ON c.id=s.company_id WHERE c.biz_no='1138629762' AND s.source_code='FSC_FINANCE' ORDER BY s.collected_at DESC LIMIT 2;
+              " 2>&1 ) || true
             echo "-- recent company-insight sync logs --"
             sudo journalctl -u sh-platform-company-insight --no-pager -n 400 2>&1 | grep -aE "sync done|auto sync|Geocode|geocode|OpenDART|failed companyId|KCOMWEL|FSC" | tail -40 || true
             echo "-- Naver geocode smoke (headers masked) --"
