@@ -92,7 +92,13 @@ CREATE TABLE establishments (
 );
 ```
 
-### 3.3 출처별 원본 보존
+### 3.3 코드 이력 정책
+- 코드 마스터(법정동, KSIC, SBIZ, 국세청 업종, 고용·산재)는 규모가 작아(전부 합쳐 수만 행) 이력을 전부 남긴다. 개정 시 기존 행을 지우지 않고 `valid_to`를 닫고 새 행을 추가하며, 매핑 테이블도 기준 개정 차수(예: KSIC 11차)를 키에 포함한다.
+- `legal_districts`도 같은 방식으로 간다: 동기화 시 신규 코드는 삽입, API에서 사라진 코드는 삭제하지 않고 `is_active=0` + `valid_to`로 닫는다(폐지된 코드를 참조 중인 주소가 있어도 이름 조회가 가능하다).
+- 반대로 사업자·사업장 데이터는 행 단위 이력(SCD2)을 만들지 않는다. 대신 원본 코드와 원본 값을 `establishment_sources`에 보존하고 `updated_at`으로 추적하므로, 코드 개정 시 재매핑 배치로 현행화할 수 있다.
+- 이력 비용은 코드 마스터 개정 건수만큼만 발생한다(법정동 개편 연 수십 건, KSIC 개정 약 5년 주기, 국세청 업종코드 연 1회). 사업자 데이터 규모(수백만 행)와 무관하다.
+
+### 3.4 출처별 원본 보존
 ```sql
 CREATE TABLE establishment_sources (
     id                  BIGINT AUTO_INCREMENT PRIMARY KEY,

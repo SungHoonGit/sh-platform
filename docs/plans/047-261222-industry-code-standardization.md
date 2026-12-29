@@ -59,10 +59,10 @@ CREATE TABLE industry_codes (
     level           VARCHAR(10) NOT NULL,          -- SECTION/DIVISION/GROUP/CLASS/SUBCLASS 또는 L/M/S
     parent_code     VARCHAR(10) NULL,
     sort_order      INT NULL,
-    valid_from      DATE NULL,
-    valid_to        DATE NULL,
+    valid_from      DATE NULL,                       -- 개정 적용일 (이력 PK의 일부)
+    valid_to        DATE NULL,                       -- 후속 개정 시 종료일 기록, 현행이면 NULL
     is_active       TINYINT NOT NULL DEFAULT 1,
-    PRIMARY KEY (internal_code, code_system)
+    -- PK는 (code_system, internal_code, valid_from)로 잡아 코드 개정을 이력으로 누적한다
 );
 
 -- 출처별 원본 코드 -> 내부 표준 매핑
@@ -73,7 +73,8 @@ CREATE TABLE industry_code_maps (
     internal_code   VARCHAR(10) NOT NULL,
     ksic_code       VARCHAR(5)  NULL,
     match_type      VARCHAR(20) NOT NULL,          -- OFFICIAL_MAP / EXACT / MANUAL / FALLBACK
-    PRIMARY KEY (source_system, source_code, internal_code)
+    ksic_revision   VARCHAR(10) NOT NULL DEFAULT '11', -- 매핑 기준 KSIC 차수
+    PRIMARY KEY (source_system, source_code, internal_code, ksic_revision)
 );
 
 -- 사업장(establishments) 쪽 확장 컬럼
