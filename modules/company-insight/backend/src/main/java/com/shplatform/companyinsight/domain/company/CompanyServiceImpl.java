@@ -79,7 +79,7 @@ public class CompanyServiceImpl implements CompanyService {
                     digits, PageRequest.of(0, size));
             case "INDUSTRY" -> companyRepository.findByIndustryNameContainingIgnoreCaseOrderByDisplayNameAsc(
                     keyword, PageRequest.of(0, size));
-            case "ADDRESS" -> companyRepository.searchByAddressText(keyword, PageRequest.of(0, size));
+            case "ADDRESS" -> companyRepository.searchByAddressText(keyword, size);
             default -> searchAll(keyword, digits, size);
         };
     }
@@ -95,7 +95,7 @@ public class CompanyServiceImpl implements CompanyService {
         companyRepository.findByIndustryNameContainingIgnoreCaseOrderByDisplayNameAsc(keyword, PageRequest.of(0, size))
                 .forEach(c -> merged.putIfAbsent(c.getId(), c));
         if (merged.size() < size) {
-            companyRepository.searchByAddressText(keyword, PageRequest.of(0, size))
+            companyRepository.searchByAddressText(keyword, size)
                     .forEach(c -> merged.putIfAbsent(c.getId(), c));
         }
         return merged.values().stream()
