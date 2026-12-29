@@ -369,7 +369,7 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
     setRegionMessage("");
     try {
       const res = await apiPost<{ requested: number; localMatched: number; jusoMatched: number; unmatched: number }>(
-        "/admin/regions/map-addresses?limit=100000&useJuso=true", {});
+        "/admin/regions/map-addresses?limit=50000&useJuso=true", {});
       setRegionMessage(`법정동 매핑 ${res.localMatched.toLocaleString() + res.jusoMatched.toLocaleString()}건 완료 (미매핑 ${res.unmatched.toLocaleString()}건)`);
     } catch (err) {
       setBatchError(err instanceof Error ? err.message : String(err));

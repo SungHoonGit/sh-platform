@@ -42,6 +42,7 @@ services:
     description: SH Platform Company Insight Service
     routing: prefix
     prefix: /company
+    proxy-timeout: 600          # 대량 배치성 요청(법정동 매핑 등) 타임아웃
 
 # ===== Spring Boot 외 고정 모니터링 타겟 (prometheus.yml) =====
 static_targets:

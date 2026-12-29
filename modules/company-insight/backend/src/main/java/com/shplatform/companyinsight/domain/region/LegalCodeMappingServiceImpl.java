@@ -15,7 +15,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class LegalCodeMappingServiceImpl implements LegalCodeMappingService {
@@ -37,8 +36,8 @@ public class LegalCodeMappingServiceImpl implements LegalCodeMappingService {
         this.jusoClient = jusoClient;
     }
 
+    // 페이지 단위 saveAll로 커밋되도록 전체 트랜잭션은 걸지 않는다 (중단 시에도 진행분 유지).
     @Override
-    @Transactional
     public MapResult mapPending(int limit, boolean useJuso) {
         int size = Math.max(1, Math.min(limit, 500_000));
         List<LegalDistrictEntity> districts = districtRepository.findAll();

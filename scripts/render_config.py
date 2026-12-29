@@ -193,6 +193,14 @@ def render_nginx_blocks(data):
                 "        proxy_read_timeout 600s;\n"
                 "        proxy_send_timeout 600s;"
             )
+        if s.get("proxy-timeout"):
+            t = int(s["proxy-timeout"])
+            extra += (
+                "\n"
+                "        # 장시간 요청 타임아웃\n"
+                f"        proxy_read_timeout {t}s;\n"
+                f"        proxy_send_timeout {t}s;"
+            )
         blocks.append(
             f"    # === {title} API (port {s['port']}) ===\n"
             f"    location = /{p}/swagger-ui.html {{\n"
