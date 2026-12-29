@@ -7,6 +7,7 @@ import com.shplatform.companyinsight.domain.sync.SyncRunService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -50,6 +51,24 @@ public class LegalDistrictAdminController {
                 () -> legalCodeMappingService.mapPending(limit, useJuso),
                 r -> new SyncRunService.RunCounts(r.requested(), r.localMatched() + r.jusoMatched(), r.unmatched(),
                         "juso=" + r.jusoMatched()))));
+    }
+
+    @PostMapping("/map-addresses/async")
+    @Operation(summary = "Start async legal-code mapping for all unmapped addresses")
+    public ResponseEntity<ApiResponse<LegalCodeMappingService.MappingStatus>> startMapping(
+            @RequestParam(name = "useJuso", required = false, defaultValue = "true") boolean useJuso) {
+        try {
+            return ResponseEntity.accepted().body(ApiResponse.success(legalCodeMappingService.startMapping(useJuso)));
+        } catch (IllegalStateException ex) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(ApiResponse.error("MAPPING_RUNNING", ex.getMessage()));
+        }
+    }
+
+    @GetMapping("/map-addresses/status")
+    @Operation(summary = "Get async legal-code mapping status")
+    public ResponseEntity<ApiResponse<LegalCodeMappingService.MappingStatus>> mappingStatus() {
+        return ResponseEntity.ok(ApiResponse.success(legalCodeMappingService.status()));
     }
 
     @GetMapping("/search")

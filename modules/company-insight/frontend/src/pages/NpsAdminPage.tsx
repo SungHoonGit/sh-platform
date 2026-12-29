@@ -366,11 +366,27 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
   const mapLegalCodes = async () => {
     setBatchStarting(true);
     setBatchError("");
-    setRegionMessage("");
+    setRegionMessage("법정동 매핑 실행 중...");
     try {
-      const res = await apiPost<{ requested: number; localMatched: number; jusoMatched: number; unmatched: number }>(
-        "/admin/regions/map-addresses?limit=50000&useJuso=true", {});
-      setRegionMessage(`법정동 매핑 ${res.localMatched.toLocaleString() + res.jusoMatched.toLocaleString()}건 완료 (미매핑 ${res.unmatched.toLocaleString()}건)`);
+      await apiPost("/admin/regions/map-addresses/async?useJuso=true", {});
+      for (;;) {
+        const st = await apiGet<{
+          running: boolean;
+          startedAt?: string | null;
+          finishedAt?: string | null;
+          result?: { requested: number; localMatched: number; jusoMatched: number; unmatched: number } | null;
+          error?: string | null;
+        }>("/admin/regions/map-addresses/status");
+        if (!st.running) {
+          if (st.error) throw new Error(st.error);
+          const r = st.result;
+          setRegionMessage(r
+            ? `법정동 매핑 완료: 로컬 ${r.localMatched.toLocaleString()} + 주소API ${r.jusoMatched.toLocaleString()} = ${(r.localMatched + r.jusoMatched).toLocaleString()}건 (미매핑 ${r.unmatched.toLocaleString()}건)`
+            : "법정동 매핑 완료");
+          break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+      }
     } catch (err) {
       setBatchError(err instanceof Error ? err.message : String(err));
     } finally {

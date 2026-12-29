@@ -67,6 +67,17 @@ class LegalCodeMappingServiceImplTest {
     }
 
     @Test
+    void statusInitiallyNotRunning() {
+        LegalCodeMappingServiceImpl service = new LegalCodeMappingServiceImpl(addressRepository, districtRepository, jusoClient);
+
+        LegalCodeMappingService.MappingStatus status = service.status();
+
+        assertThat(status.running()).isFalse();
+        assertThat(status.result()).isNull();
+        assertThat(status.error()).isNull();
+    }
+
+    @Test
     void mapPendingReturnsEmptyWhenNoDistricts() {
         when(districtRepository.findAll()).thenReturn(List.of());
         when(addressRepository.findUnmappedAfter(eq(0L), any(Pageable.class))).thenReturn(List.of());
