@@ -203,7 +203,11 @@ jobs:
                     print("  name_col", nidx, "nonempty", len(names), "unique", len(set(names)))
                 if len(rows) > 1:
                     print("  first_row", [c.encode("unicode_escape").decode()[:60] for c in rows[1][:min(len(header), 12)]])
-            for path in sorted(glob.glob(base + "/*")):
+            file_paths = []
+            for root, dirs, files in os.walk(base):
+                for fn in sorted(files):
+                    file_paths.append(os.path.join(root, fn))
+            for path in file_paths:
                 print("FILE", os.path.basename(path).encode("unicode_escape").decode(), os.path.getsize(path))
                 try:
                     if path.lower().endswith(".zip"):
