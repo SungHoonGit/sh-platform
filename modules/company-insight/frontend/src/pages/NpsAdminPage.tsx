@@ -377,6 +377,35 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
     }
   };
 
+  const startRegistryImport = async (sourceSystem: string) => {
+    setBatchStarting(true);
+    setBatchError("");
+    setRegionMessage(`${sourceSystem} 파일 적재 실행 중...`);
+    try {
+      await apiPost(`/admin/registry/import/files?sourceSystem=${sourceSystem}`, {});
+      for (;;) {
+        const st = await apiGet<{
+          running: boolean;
+          result?: { rows: number; saved: number; businessesCreated: number; skipped: number } | null;
+          error?: string | null;
+        }>("/admin/registry/import/status");
+        if (!st.running) {
+          if (st.error) throw new Error(st.error);
+          const r = st.result;
+          setRegionMessage(r
+            ? `파일 적재 완료: ${r.saved.toLocaleString()}건 저장 (신규 사업자 ${r.businessesCreated.toLocaleString()}, 스킵 ${r.skipped.toLocaleString()})`
+            : "파일 적재 완료");
+          break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 5000));
+      }
+    } catch (err) {
+      setBatchError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBatchStarting(false);
+    }
+  };
+
   const mapLegalCodes = async () => {
     setBatchStarting(true);
     setBatchError("");
@@ -467,6 +496,22 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
               className="rounded-lg bg-slate-600 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
             >
               지도 집계 갱신
+            </button>
+            <button
+              type="button"
+              onClick={() => void startRegistryImport("KCOMWEL_FILE")}
+              disabled={batchRunning || batchStarting}
+              className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
+            >
+              고용산재 파일 적재
+            </button>
+            <button
+              type="button"
+              onClick={() => void startRegistryImport("SBIZ_FILE")}
+              disabled={batchRunning || batchStarting}
+              className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
+            >
+              SBIZ 파일 적재
             </button>
             <button
               type="button"
