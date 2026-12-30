@@ -2,18 +2,14 @@ package com.shplatform.companyinsight.domain.registry;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
-import com.shplatform.companyinsight.infrastructure.registry.BusinessRepository;
-import com.shplatform.companyinsight.infrastructure.registry.EstablishmentEntity;
-import com.shplatform.companyinsight.infrastructure.registry.EstablishmentRepository;
-import com.shplatform.companyinsight.infrastructure.registry.EstablishmentSourceRepository;
 import com.shplatform.companyinsight.infrastructure.region.LegalDistrictEntity;
 import com.shplatform.companyinsight.infrastructure.region.LegalDistrictRepository;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -21,18 +17,13 @@ import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 @ExtendWith(MockitoExtension.class)
 class RegistryImportServiceImplTest {
 
     @Mock
-    private BusinessRepository businessRepository;
-
-    @Mock
-    private EstablishmentRepository establishmentRepository;
-
-    @Mock
-    private EstablishmentSourceRepository sourceRepository;
+    private JdbcTemplate jdbc;
 
     @Mock
     private LegalDistrictRepository districtRepository;
@@ -62,15 +53,15 @@ class RegistryImportServiceImplTest {
                 district("1168000000", "11", "680", "000", "00", "서울특별시 강남구", "강남구"),
                 district("1168010100", "11", "680", "101", "00", "서울특별시 강남구 역삼동", "역삼동"),
                 district("1168010300", "11", "680", "103", "00", "서울특별시 강남구 대치동", "대치동")));
-        when(businessRepository.findByBizNoIn(any())).thenReturn(List.of());
-        when(businessRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
-        when(establishmentRepository.findBySourceSystemAndSourceKeyIn(any(), any())).thenReturn(List.of());
-        when(establishmentRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
-        when(sourceRepository.findBySourceSystemAndSourceKeyIn(any(), any())).thenReturn(List.of());
-        when(sourceRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(jdbc.batchUpdate(anyString(), any(List.class))).thenAnswer(inv -> {
+            List<?> args = inv.getArgument(1);
+            int[] counts = new int[args.size()];
+            java.util.Arrays.fill(counts, 1);
+            return counts;
+        });
+        when(jdbc.update(anyString(), any(Object[].class))).thenReturn(0);
 
-        RegistryImportServiceImpl service = new RegistryImportServiceImpl(
-                businessRepository, establishmentRepository, sourceRepository, districtRepository);
+        RegistryImportServiceImpl service = new RegistryImportServiceImpl(jdbc, districtRepository);
         RegistryImportService.ImportResult result = service.runImport("KCOMWEL_FILE", List.of(file));
 
         assertThat(result.rows()).isEqualTo(4);
@@ -79,13 +70,17 @@ class RegistryImportServiceImplTest {
         assertThat(result.skipped()).isEqualTo(0);
 
         @SuppressWarnings("unchecked")
-        ArgumentCaptor<Iterable<EstablishmentEntity>> captor = ArgumentCaptor.forClass(Iterable.class);
-        org.mockito.Mockito.verify(establishmentRepository).saveAll(captor.capture());
-        List<EstablishmentEntity> saved = new ArrayList<>();
-        captor.getValue().forEach(saved::add);
-        assertThat(saved).hasSize(3);
-        assertThat(saved.get(0).getLegalCode()).isEqualTo("1168010300");
-        assertThat(saved.get(0).getInternalIndustryCode()).isEqualTo("62010");
-        assertThat(saved.get(2).getBizNo()).isNull();
+        ArgumentCaptor<List<Object[]>> captor = ArgumentCaptor.forClass(List.class);
+        org.mockito.Mockito.verify(jdbc, org.mockito.Mockito.atLeast(2)).batchUpdate(anyString(), captor.capture());
+        List<Object[]> estArgs = captor.getAllValues().stream()
+                .filter(list -> !list.isEmpty() && list.get(0) instanceof Object[])
+                .filter(list -> ((Object[]) list.get(0)).length == 17)
+                .findFirst()
+                .orElseThrow();
+        assertThat(estArgs).hasSize(3);
+        // MGMT1은 마지막 행(대치동)으로 병합됨: legal_code는 인자 인덱스 6
+        assertThat(estArgs.get(0)[6]).isEqualTo("1168010300");
+        assertThat(estArgs.get(0)[12]).isEqualTo("62010");
+        assertThat(estArgs.get(2)[1]).isNull();
     }
 }

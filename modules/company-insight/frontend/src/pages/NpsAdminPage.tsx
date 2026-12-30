@@ -388,15 +388,22 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
           running: boolean;
           result?: { rows: number; saved: number; businessesCreated: number; skipped: number } | null;
           error?: string | null;
+          processedRows?: number;
+          savedRows?: number;
+          businessesCreated?: number;
+          skippedRows?: number;
+          currentFile?: string | null;
         }>("/admin/registry/import/status");
         if (!st.running) {
           if (st.error) throw new Error(st.error);
           const r = st.result;
           setRegionMessage(r
-            ? `파일 적재 완료: ${r.saved.toLocaleString()}건 저장 (신규 사업자 ${r.businessesCreated.toLocaleString()}, 스킵 ${r.skipped.toLocaleString()})`
+            ? `파일 적재 완료: 처리 ${r.rows.toLocaleString()}건 중 저장 ${r.saved.toLocaleString()}건 (신규 사업자 ${r.businessesCreated.toLocaleString()}, 스킵 ${r.skipped.toLocaleString()})`
             : "파일 적재 완료");
           break;
         }
+        setRegionMessage(
+          `적재 실행 중... 처리 ${(st.processedRows ?? 0).toLocaleString()}건 (저장 ${(st.savedRows ?? 0).toLocaleString()}건${st.currentFile ? `, 현재 ${st.currentFile}` : ""})`);
         await new Promise((resolve) => setTimeout(resolve, 5000));
       }
     } catch (err) {

@@ -1,17 +1,11 @@
 package com.shplatform.companyinsight.domain.registry;
 
+import com.shplatform.companyinsight.domain.region.CsvRows;
 import com.shplatform.companyinsight.domain.region.LegalDistrictAddressParser;
-import com.shplatform.companyinsight.infrastructure.registry.BusinessEntity;
-import com.shplatform.companyinsight.infrastructure.registry.BusinessRepository;
-import com.shplatform.companyinsight.infrastructure.registry.EstablishmentEntity;
-import com.shplatform.companyinsight.infrastructure.registry.EstablishmentRepository;
-import com.shplatform.companyinsight.infrastructure.registry.EstablishmentSourceEntity;
-import com.shplatform.companyinsight.infrastructure.registry.EstablishmentSourceRepository;
 import com.shplatform.companyinsight.infrastructure.region.LegalDistrictRepository;
 import jakarta.annotation.PreDestroy;
 import java.io.IOException;
 import java.math.BigDecimal;
-import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
 import java.nio.charset.CharsetDecoder;
@@ -31,6 +25,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -38,6 +33,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -48,9 +44,27 @@ public class RegistryImportServiceImpl implements RegistryImportService {
     private static final String SOURCE_SBIZ = "SBIZ_FILE";
     private static final int CHUNK_SIZE = 1000;
 
-    private final BusinessRepository businessRepository;
-    private final EstablishmentRepository establishmentRepository;
-    private final EstablishmentSourceRepository sourceRepository;
+    private static final String INSERT_BUSINESSES_SQL = """
+            INSERT IGNORE INTO businesses (biz_no, display_name, founded_date) VALUES (?, ?, ?)
+            """;
+
+    private static final String UPSERT_ESTABLISHMENT_SQL = """
+            INSERT INTO establishments
+            (business_id, biz_no, name, branch_name, address_text, postal_code, legal_code,
+             latitude, longitude, geocode_status, industry_source_code, industry_source_system,
+             internal_industry_code, sbiz_scls_code, employee_count, source_system, source_key)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE
+             biz_no = VALUES(biz_no), name = VALUES(name), branch_name = VALUES(branch_name),
+             address_text = VALUES(address_text), postal_code = VALUES(postal_code),
+             legal_code = VALUES(legal_code), latitude = VALUES(latitude), longitude = VALUES(longitude),
+             geocode_status = VALUES(geocode_status), industry_source_code = VALUES(industry_source_code),
+             industry_source_system = VALUES(industry_source_system),
+             internal_industry_code = VALUES(internal_industry_code), sbiz_scls_code = VALUES(sbiz_scls_code),
+             employee_count = VALUES(employee_count), updated_at = CURRENT_TIMESTAMP
+            """;
+
+    private final JdbcTemplate jdbc;
     private final LegalDistrictRepository districtRepository;
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
@@ -58,15 +72,12 @@ public class RegistryImportServiceImpl implements RegistryImportService {
         thread.setDaemon(true);
         return thread;
     });
-    private volatile ImportStatus state = new ImportStatus(false, null, null, null, null, null);
+    private volatile ImportStatus state = new ImportStatus(false, null, null, null, null, null, 0, 0, 0, 0, null);
+    private volatile String currentStartedAt;
+    private volatile String currentFile;
 
-    public RegistryImportServiceImpl(BusinessRepository businessRepository,
-                                     EstablishmentRepository establishmentRepository,
-                                     EstablishmentSourceRepository sourceRepository,
-                                     LegalDistrictRepository districtRepository) {
-        this.businessRepository = businessRepository;
-        this.establishmentRepository = establishmentRepository;
-        this.sourceRepository = sourceRepository;
+    public RegistryImportServiceImpl(JdbcTemplate jdbc, LegalDistrictRepository districtRepository) {
+        this.jdbc = jdbc;
         this.districtRepository = districtRepository;
     }
 
@@ -82,18 +93,24 @@ public class RegistryImportServiceImpl implements RegistryImportService {
         if (!running.compareAndSet(false, true)) {
             throw new IllegalStateException("파일 적재가 이미 실행 중입니다.");
         }
-        ImportStatus initial = new ImportStatus(true, sourceSystem, LocalDateTime.now().toString(), null, null, null);
+        ImportStatus initial = new ImportStatus(true, sourceSystem, LocalDateTime.now().toString(), null, null, null,
+                0, 0, 0, 0, null);
+        currentStartedAt = initial.startedAt();
         state = initial;
         try {
             executor.submit(() -> {
                 try {
                     ImportResult result = runImport(sourceSystem, files);
                     state = new ImportStatus(false, sourceSystem, initial.startedAt(),
-                            LocalDateTime.now().toString(), result, null);
+                            LocalDateTime.now().toString(), result, null,
+                            result.rows(), result.saved(), result.businessesCreated(), result.skipped(), currentFile);
                 } catch (RuntimeException ex) {
                     log.warn("registry import failed source={}: {}", sourceSystem, ex.toString());
+                    ImportStatus prev = state;
                     state = new ImportStatus(false, sourceSystem, initial.startedAt(),
-                            LocalDateTime.now().toString(), null, ex.getMessage());
+                            LocalDateTime.now().toString(), null, ex.getMessage(),
+                            prev.processedRows(), prev.savedRows(), prev.businessesCreated(), prev.skippedRows(),
+                            currentFile);
                 } finally {
                     running.set(false);
                 }
@@ -101,7 +118,7 @@ public class RegistryImportServiceImpl implements RegistryImportService {
         } catch (RuntimeException ex) {
             running.set(false);
             state = new ImportStatus(false, sourceSystem, initial.startedAt(), LocalDateTime.now().toString(), null,
-                    ex.getMessage());
+                    ex.getMessage(), 0, 0, 0, 0, null);
             throw ex;
         }
         return initial;
@@ -119,27 +136,35 @@ public class RegistryImportServiceImpl implements RegistryImportService {
 
     ImportResult runImport(String sourceSystem, List<Path> files) {
         LegalDistrictAddressParser parser = new LegalDistrictAddressParser(districtRepository.findAll());
-        long rows = 0;
-        long saved = 0;
-        long businessesCreated = 0;
-        long skipped = 0;
+        Map<String, String> legalCache = new HashMap<>();
+        Counters total = new Counters();
         for (Path file : files) {
-            Counters counters = importFile(sourceSystem, file, parser);
-            rows += counters.rows;
-            saved += counters.saved;
-            businessesCreated += counters.businessesCreated;
-            skipped += counters.skipped;
+            currentFile = file.getFileName().toString();
+            long beforeRows = total.rows;
+            long beforeSaved = total.saved;
+            importFile(sourceSystem, file, parser, legalCache, total);
             log.info("registry import file done source={} file={} rows={} saved={}",
-                    sourceSystem, file.getFileName(), counters.rows, counters.saved);
+                    sourceSystem, file.getFileName(), total.rows - beforeRows, total.saved - beforeSaved);
         }
-        ImportResult result = new ImportResult(sourceSystem, files.size(), rows, saved, businessesCreated, skipped);
+        int linked = jdbc.update("""
+                UPDATE establishments e JOIN businesses b ON b.biz_no = e.biz_no
+                SET e.business_id = b.id WHERE e.business_id IS NULL AND e.biz_no IS NOT NULL
+                """);
+        log.info("registry import business link updated={}", linked);
+        ImportResult result = new ImportResult(sourceSystem, files.size(), total.rows, total.saved,
+                total.businessesCreated, total.skipped);
         log.info("registry import done source={} files={} rows={} saved={} businessesCreated={} skipped={}",
-                sourceSystem, files.size(), rows, saved, businessesCreated, skipped);
+                sourceSystem, files.size(), total.rows, total.saved, total.businessesCreated, total.skipped);
         return result;
     }
 
-    private Counters importFile(String sourceSystem, Path file, LegalDistrictAddressParser parser) {
-        Counters counters = new Counters();
+    private void publishProgress(String sourceSystem, Counters counters) {
+        state = new ImportStatus(true, sourceSystem, currentStartedAt, null, null, null,
+                counters.rows, counters.saved, counters.businessesCreated, counters.skipped, currentFile);
+    }
+
+    private void importFile(String sourceSystem, Path file, LegalDistrictAddressParser parser,
+                            Map<String, String> legalCache, Counters counters) {
         Charset charset = detectCharset(file);
         try (var br = Files.newBufferedReader(file, charset);
              var rows = new CsvRows(br)) {
@@ -154,108 +179,76 @@ public class RegistryImportServiceImpl implements RegistryImportService {
                 }
                 chunk.add(parsed);
                 if (chunk.size() >= CHUNK_SIZE) {
-                    processChunk(sourceSystem, chunk, parser, counters);
+                    processChunk(sourceSystem, chunk, parser, legalCache, counters);
                     chunk.clear();
+                    publishProgress(sourceSystem, counters);
                 }
             }
             if (!chunk.isEmpty()) {
-                processChunk(sourceSystem, chunk, parser, counters);
+                processChunk(sourceSystem, chunk, parser, legalCache, counters);
+                publishProgress(sourceSystem, counters);
             }
         } catch (IOException ex) {
             throw new IllegalStateException("CSV 파일을 읽을 수 없습니다: " + file, ex);
         }
-        return counters;
     }
 
     private void processChunk(String sourceSystem, List<ParsedRow> chunk,
-                              LegalDistrictAddressParser parser, Counters counters) {
+                              LegalDistrictAddressParser parser, Map<String, String> legalCache, Counters counters) {
         // 동일 소스 키가 한 청크에 중복될 수 있다(고용/산재 행 등) -> 마지막 행으로 병합한다.
         Map<String, ParsedRow> deduped = new LinkedHashMap<>();
         for (ParsedRow row : chunk) {
             deduped.put(row.sourceKey(), row);
         }
         List<ParsedRow> rows = new ArrayList<>(deduped.values());
-        Map<String, BusinessEntity> businessByBizNo = new HashMap<>();
-        Set<String> bizNos = new HashSet<>();
+
+        Map<String, ParsedRow> firstByBizNo = new LinkedHashMap<>();
         for (ParsedRow row : rows) {
-            if (row.bizNo() != null) bizNos.add(row.bizNo());
+            if (row.bizNo() != null) firstByBizNo.putIfAbsent(row.bizNo(), row);
         }
-        if (!bizNos.isEmpty()) {
-            for (BusinessEntity b : businessRepository.findByBizNoIn(bizNos)) {
-                businessByBizNo.put(b.getBizNo(), b);
+        if (!firstByBizNo.isEmpty()) {
+            List<Object[]> bizArgs = new ArrayList<>();
+            for (Map.Entry<String, ParsedRow> e : firstByBizNo.entrySet()) {
+                bizArgs.add(new Object[] {e.getKey(), e.getValue().name(),
+                        e.getValue().foundedDate() == null ? null : java.sql.Date.valueOf(e.getValue().foundedDate())});
             }
-            List<BusinessEntity> toCreate = new ArrayList<>();
-            for (String bizNo : bizNos) {
-                if (businessByBizNo.containsKey(bizNo)) continue;
-                ParsedRow first = rows.stream().filter(r -> bizNo.equals(r.bizNo())).findFirst().orElse(null);
-                BusinessEntity business = new BusinessEntity(bizNo, first == null ? bizNo : first.name());
-                if (first != null) business.setFoundedDate(first.foundedDate());
-                toCreate.add(business);
-            }
-            if (!toCreate.isEmpty()) {
-                businessRepository.saveAll(toCreate);
-                counters.businessesCreated += toCreate.size();
-                for (BusinessEntity b : toCreate) {
-                    businessByBizNo.put(b.getBizNo(), b);
-                }
+            int[] counts = jdbc.batchUpdate(INSERT_BUSINESSES_SQL, bizArgs);
+            for (int count : counts) {
+                if (count > 0) counters.businessesCreated += count;
             }
         }
 
-        List<String> sourceKeys = rows.stream().map(ParsedRow::sourceKey).distinct().toList();
-        Map<String, EstablishmentEntity> existingEst = new HashMap<>();
-        for (EstablishmentEntity e : establishmentRepository.findBySourceSystemAndSourceKeyIn(sourceSystem, sourceKeys)) {
-            existingEst.put(e.getSourceKey(), e);
-        }
-        Set<String> existingSourceKeys = new HashSet<>();
-        for (EstablishmentSourceEntity s : sourceRepository.findBySourceSystemAndSourceKeyIn(sourceSystem, sourceKeys)) {
-            existingSourceKeys.add(s.getSourceKey());
-        }
-
-        List<EstablishmentEntity> toSave = new ArrayList<>(rows.size());
+        List<Object[]> estArgs = new ArrayList<>(rows.size());
         for (ParsedRow row : rows) {
-            EstablishmentEntity est = existingEst.get(row.sourceKey());
-            if (est == null) {
-                est = new EstablishmentEntity(sourceSystem, row.sourceKey(), row.name());
-            }
-            applyParsed(est, row, parser, businessByBizNo);
-            toSave.add(est);
+            String legalCode = resolveLegalCode(row, parser, legalCache);
+            estArgs.add(new Object[] {
+                    null, row.bizNo(), row.name(), row.branchName(), row.address(), row.postalCode(), legalCode,
+                    row.latitude(), row.longitude(),
+                    row.latitude() != null && row.longitude() != null ? "MATCHED" : null,
+                    row.industrySourceCode(), row.industrySourceSystem(), row.internalIndustryCode(),
+                    row.sbizSclsCode(), row.employeeCount(), sourceSystem, row.sourceKey()});
         }
-        establishmentRepository.saveAll(toSave);
-        counters.saved += toSave.size();
+        jdbc.batchUpdate(UPSERT_ESTABLISHMENT_SQL, estArgs);
+        counters.saved += rows.size();
 
-        List<EstablishmentSourceEntity> newSources = new ArrayList<>();
-        for (EstablishmentEntity est : toSave) {
-            if (!existingSourceKeys.contains(est.getSourceKey()) && est.getId() != null) {
-                newSources.add(new EstablishmentSourceEntity(est.getId(), sourceSystem, est.getSourceKey()));
-            }
+        String placeholders = String.join(",", java.util.Collections.nCopies(rows.size(), "?"));
+        Object[] params = new Object[rows.size() + 1];
+        params[0] = sourceSystem;
+        for (int i = 0; i < rows.size(); i++) {
+            params[i + 1] = rows.get(i).sourceKey();
         }
-        if (!newSources.isEmpty()) {
-            sourceRepository.saveAll(newSources);
-        }
+        jdbc.update("INSERT IGNORE INTO establishment_sources (establishment_id, source_system, source_key) "
+                + "SELECT id, source_system, source_key FROM establishments "
+                + "WHERE source_system = ? AND source_key IN (" + placeholders + ")", params);
     }
 
-    private void applyParsed(EstablishmentEntity est, ParsedRow row, LegalDistrictAddressParser parser,
-                             Map<String, BusinessEntity> businessByBizNo) {
-        est.setName(row.name());
-        est.setBranchName(row.branchName());
-        est.setAddressText(row.address());
-        est.setPostalCode(row.postalCode());
-        est.setBizNo(row.bizNo());
-        BusinessEntity business = row.bizNo() == null ? null : businessByBizNo.get(row.bizNo());
-        est.setBusinessId(business == null ? null : business.getId());
-        if (row.latitude() != null && row.longitude() != null) {
-            est.setLatitude(row.latitude());
-            est.setLongitude(row.longitude());
-            est.setGeocodeStatus("MATCHED");
-        }
-        est.setIndustrySourceCode(row.industrySourceCode());
-        est.setIndustrySourceSystem(row.industrySourceSystem());
-        est.setInternalIndustryCode(row.internalIndustryCode());
-        est.setSbizSclsCode(row.sbizSclsCode());
-        est.setEmployeeCount(row.employeeCount());
-        if (row.address() != null && !row.address().isBlank()) {
-            parser.parse(row.address()).ifPresent(p -> est.setLegalCode(p.legalCode()));
-        }
+    private String resolveLegalCode(ParsedRow row, LegalDistrictAddressParser parser, Map<String, String> cache) {
+        String address = row.address();
+        if (address == null || address.isBlank()) return null;
+        if (cache.containsKey(address)) return cache.get(address);
+        String code = parser.parse(address).map(LegalDistrictAddressParser.Parsed::legalCode).orElse(null);
+        cache.put(address, code);
+        return code;
     }
 
     private ParsedRow mapKcomwel(Map<String, String> row) {
@@ -264,7 +257,7 @@ public class RegistryImportServiceImpl implements RegistryImportService {
         String bizNo = validBizNo(col(row, "사업자등록번호", "등록번호"));
         String address = trim(col(row, "사업장주소", "주소"));
         String postal = padPostal(col(row, "사업장우편번호", "우편번호"));
-        String industryCode = digits(col(row, "고용보험업종코드", "업종코드"));
+        String industryCode = digits(col(row, "고용보험 업종코드", "업종코드"));
         String internal = industryCode != null && industryCode.length() == 5 ? industryCode : null;
         String sourceKey = trim(col(row, "사업장관리번호", "관리번호"));
         if (sourceKey == null || sourceKey.isBlank()) {
@@ -334,7 +327,7 @@ public class RegistryImportServiceImpl implements RegistryImportService {
         if (row == null) return normalized;
         for (Map.Entry<String, String> e : row.entrySet()) {
             if (e.getKey() == null) continue;
-            normalized.put(e.getKey().trim(), e.getValue());
+            normalized.put(e.getKey().trim().replace("\ufeff", ""), e.getValue());
         }
         return normalized;
     }

@@ -26,5 +26,7 @@ public interface RegistryImportService {
     record ImportResult(String sourceSystem, int files, long rows, long saved, long businessesCreated, long skipped) {}
 
     record ImportStatus(boolean running, String sourceSystem, String startedAt, String finishedAt,
-                        ImportResult result, String error) {}
+                        ImportResult result, String error,
+                        long processedRows, long savedRows, long businessesCreated, long skippedRows,
+                        String currentFile) {}
 }
