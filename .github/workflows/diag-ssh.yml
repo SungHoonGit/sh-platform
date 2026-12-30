@@ -181,6 +181,59 @@ jobs:
             curl -s -A "Mozilla/5.0" "https://www.data.go.kr/data/15002150/fileData.do" | grep -oE '"/[a-zA-Z0-9/_.-]*[Ff]ile[a-zA-Z0-9/_.-]*"' | sort -u | head -20 || true
             echo "-- sbiz stores count --"
             ( set -a; . /home/ubuntu/sh-platform/.env 2>/dev/null; set +a; MYSQL_PWD="${DB_PASS:-$DB_PASSWORD}" mysql -h "${DB_HOST:-10.0.0.39}" -u "${DB_USERNAME:-sh_user}" company_insight -e "SELECT COUNT(*) AS sbiz_stores FROM sbiz_stores; SELECT inds_scls_nm, COUNT(*) AS cnt FROM sbiz_stores GROUP BY inds_scls_nm ORDER BY cnt DESC LIMIT 5;" 2>&1 ) || true
+            echo "-- P4 sample files probe --"
+            python3 - <<'PY'
+            import csv, glob, io, os, zipfile
+            base = "/home/ubuntu/sh-platform/filesamples"
+            def analyze(rows, label):
+                if not rows:
+                    print("  parse failed", label)
+                    return
+                header = rows[0]
+                print("  rows(excl header)", len(rows) - 1)
+                print("  columns", [c.encode("unicode_escape").decode() for c in header])
+                idx = next((i for i, c in enumerate(header) if "등록번호" in c or "사업자" in c), None)
+                if idx is not None:
+                    vals = [r[idx].strip() for r in rows[1:] if len(r) > idx]
+                    digits = [v.replace("-", "").replace(" ", "") for v in vals if v]
+                    print("  bizcol", idx, "empty", len(vals) - len(digits), "valid10", sum(1 for v in digits if len(v) == 10 and v.isdigit()), "unique10", len({v for v in digits if len(v) == 10 and v.isdigit()}))
+                nidx = next((i for i, c in enumerate(header) if "사업장명" in c or "상호" in c), None)
+                if nidx is not None:
+                    names = [r[nidx].strip() for r in rows[1:] if len(r) > nidx and r[nidx].strip()]
+                    print("  name_col", nidx, "nonempty", len(names), "unique", len(set(names)))
+                if len(rows) > 1:
+                    print("  first_row", [c.encode("unicode_escape").decode()[:60] for c in rows[1][:min(len(header), 12)]])
+            for path in sorted(glob.glob(base + "/*")):
+                print("FILE", os.path.basename(path).encode("unicode_escape").decode(), os.path.getsize(path))
+                try:
+                    if path.lower().endswith(".zip"):
+                        z = zipfile.ZipFile(path)
+                        for info in z.infolist():
+                            print("  ZIPENTRY", info.filename.encode("unicode_escape").decode(), info.file_size)
+                        csvs = [i for i in z.infolist() if i.filename.lower().endswith(".csv")]
+                        if csvs:
+                            raw = z.read(max(csvs, key=lambda i: i.file_size).filename)
+                            for enc in ["utf-8-sig", "cp949"]:
+                                try:
+                                    rows = list(csv.reader(io.StringIO(raw.decode(enc))))
+                                    print("  encoding", enc)
+                                    analyze(rows, "zip-csv")
+                                    break
+                                except UnicodeDecodeError:
+                                    continue
+                    elif path.lower().endswith(".csv"):
+                        for enc in ["utf-8-sig", "cp949"]:
+                            try:
+                                with open(path, encoding=enc, newline="") as f:
+                                    rows = list(csv.reader(f))
+                                print("  encoding", enc)
+                                analyze(rows, "csv")
+                                break
+                            except UnicodeDecodeError:
+                                continue
+                except Exception as ex:
+                    print("  probe error", type(ex).__name__)
+            PY
             echo "-- legal district mapping stats --"
             ( set -a; . /home/ubuntu/sh-platform/.env 2>/dev/null; set +a; MYSQL_PWD="${DB_PASS:-$DB_PASSWORD}" mysql -h "${DB_HOST:-10.0.0.39}" -u "${DB_USERNAME:-sh_user}" company_insight -e "
               SELECT COUNT(*) AS legal_districts FROM legal_districts;
