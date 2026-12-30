@@ -75,7 +75,7 @@ public class RegistryImportServiceImpl implements RegistryImportService {
         if (!SOURCE_KCOMWEL.equals(sourceSystem) && !SOURCE_SBIZ.equals(sourceSystem)) {
             throw new IllegalArgumentException("지원하지 않는 소스: " + sourceSystem);
         }
-        List<Path> files = resolveFiles(filePath);
+        List<Path> files = resolveFiles(sourceSystem, filePath);
         if (files.isEmpty()) {
             throw new IllegalArgumentException("파일이 없습니다: " + filePath);
         }
@@ -287,7 +287,7 @@ public class RegistryImportServiceImpl implements RegistryImportService {
                 sbizCode, "SBIZ", internal, sbizCode, null, null, null);
     }
 
-    private List<Path> resolveFiles(String filePath) {
+    private List<Path> resolveFiles(String sourceSystem, String filePath) {
         Path path = Path.of(filePath == null || filePath.isBlank()
                 ? "/home/ubuntu/sh-platform/filesamples" : filePath);
         if (Files.isRegularFile(path)) {
@@ -296,9 +296,11 @@ public class RegistryImportServiceImpl implements RegistryImportService {
         if (!Files.isDirectory(path)) {
             return List.of();
         }
+        String marker = SOURCE_SBIZ.equals(sourceSystem) ? "상가" : "고용";
         try (Stream<Path> walk = Files.walk(path)) {
             return walk.filter(Files::isRegularFile)
                     .filter(p -> p.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".csv"))
+                    .filter(p -> p.getFileName().toString().contains(marker))
                     .sorted()
                     .toList();
         } catch (IOException ex) {
