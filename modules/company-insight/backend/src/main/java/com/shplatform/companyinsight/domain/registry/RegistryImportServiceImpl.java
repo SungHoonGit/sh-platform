@@ -135,7 +135,13 @@ public class RegistryImportServiceImpl implements RegistryImportService {
 
     ImportResult runImport(String sourceSystem, List<Path> files) {
         LegalDistrictAddressParser parser = new LegalDistrictAddressParser(districtRepository.findAll());
-        Map<String, String> legalCache = new HashMap<>();
+        Map<String, String> legalCache = java.util.Collections.synchronizedMap(
+                new LinkedHashMap<>(16, 0.75f, true) {
+                    @Override
+                    protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
+                        return size() > 50_000;
+                    }
+                });
         Counters total = new Counters();
         for (Path file : files) {
             currentFile = file.getFileName().toString();

@@ -383,17 +383,28 @@ export default function NpsAdminPage({ isAdmin }: { isAdmin: boolean }) {
     setRegionMessage(`${sourceSystem} 파일 적재 실행 중...`);
     try {
       await apiPost(`/admin/registry/import/files?sourceSystem=${sourceSystem}`, {});
+      let failures = 0;
       for (;;) {
-        const st = await apiGet<{
-          running: boolean;
-          result?: { rows: number; saved: number; businessesCreated: number; skipped: number } | null;
-          error?: string | null;
-          processedRows?: number;
-          savedRows?: number;
-          businessesCreated?: number;
-          skippedRows?: number;
-          currentFile?: string | null;
-        }>("/admin/registry/import/status");
+        let st;
+        try {
+          st = await apiGet<{
+            running: boolean;
+            result?: { rows: number; saved: number; businessesCreated: number; skipped: number } | null;
+            error?: string | null;
+            processedRows?: number;
+            savedRows?: number;
+            businessesCreated?: number;
+            skippedRows?: number;
+            currentFile?: string | null;
+          }>("/admin/registry/import/status");
+          failures = 0;
+        } catch (pollErr) {
+          failures++;
+          if (failures >= 10) throw pollErr;
+          setRegionMessage("적재 실행 중... (상태 확인 재시도 중)");
+          await new Promise((resolve) => setTimeout(resolve, 5000));
+          continue;
+        }
         if (!st.running) {
           if (st.error) throw new Error(st.error);
           const r = st.result;
