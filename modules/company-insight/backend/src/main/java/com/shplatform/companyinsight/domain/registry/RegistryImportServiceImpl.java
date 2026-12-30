@@ -1,6 +1,5 @@
 package com.shplatform.companyinsight.domain.registry;
 
-import com.shplatform.companyinsight.domain.region.CsvRows;
 import com.shplatform.companyinsight.domain.region.LegalDistrictAddressParser;
 import com.shplatform.companyinsight.infrastructure.region.LegalDistrictRepository;
 import jakarta.annotation.PreDestroy;
