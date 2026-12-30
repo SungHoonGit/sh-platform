@@ -28,7 +28,7 @@
 |------|-------------|----------|------|------|
 | 통신판매사업자정보파일 | https://www.data.go.kr/data/15083251/fileData.do | https://www.ftc.go.kr/www/sub.do?key=255 (지역별 zip) | 주간 | 샘플 확보 대기 |
 | 고용·산재 가입현황 | https://www.data.go.kr/data/15002150/fileData.do | 포털 파일 다운로드 | 연간 | 샘플 확보 대기 |
-| 지방행정 인허가 (195종) | https://www.localdata.go.kr/ | `https://localdata.go.kr/datafile/LOCALDATA_ALL_CSV.zip` 외 업종별 | 월 마감+일 변동 | 샘플 확보 대기 |
+| 지방행정 인허가 (195종) | https://www.data.go.kr/data/15045016/fileData.do (예: 일반음식점 파일) | 공공데이터포털 업종별 파일/API (localdata.go.kr는 2026-04-16 폐쇄) | 월 마감+일 변동 | 통합 제공 전환 중, 샘플 확보 대기 |
 | SBIZ 상가(상권)정보 파일 | https://www.data.go.kr/data/15083033/fileData.do | 포털 파일 다운로드 | 분기 | API 경로로 대체 가능 |
 | SBIZ 상권 업종코드 | https://www.data.go.kr/data/15067631/fileData.do | 포털 파일 다운로드 | 수시 | 코드 파일 확보 완료(분석용) |
 | 도로명주소 건물DB | https://business.juso.go.kr (주소정보 다운로드) | 본인인증 후 다운로드 | 일간 | 미확보 |

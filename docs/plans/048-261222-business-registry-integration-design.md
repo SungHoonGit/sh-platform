@@ -162,7 +162,7 @@ CREATE TABLE establishment_sources (
 - `046` 공공데이터 수집 출처 조사, `047` 업종 코드 표준화 조사
 - 공정거래위원회_통신판매사업자정보파일: https://www.data.go.kr/data/15083251/fileData.do
 - 근로복지공단_고용 산재보험 가입 현황: https://www.data.go.kr/data/15002150/fileData.do
-- 지방행정 인허가데이터: https://www.localdata.go.kr/
+- 지방행정 인허가데이터: 공공데이터포털 통합 제공 (localdata.go.kr는 2026-04-16 폐쇄). 업종별 파일/API 데이터셋에서 수집
 
 ---
 *작성일: 2026-12-22*
