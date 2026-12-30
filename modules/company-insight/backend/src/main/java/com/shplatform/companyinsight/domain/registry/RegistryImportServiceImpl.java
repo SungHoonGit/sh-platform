@@ -169,9 +169,15 @@ public class RegistryImportServiceImpl implements RegistryImportService {
 
     private void processChunk(String sourceSystem, List<ParsedRow> chunk,
                               LegalDistrictAddressParser parser, Counters counters) {
+        // 동일 소스 키가 한 청크에 중복될 수 있다(고용/산재 행 등) -> 마지막 행으로 병합한다.
+        Map<String, ParsedRow> deduped = new LinkedHashMap<>();
+        for (ParsedRow row : chunk) {
+            deduped.put(row.sourceKey(), row);
+        }
+        List<ParsedRow> rows = new ArrayList<>(deduped.values());
         Map<String, BusinessEntity> businessByBizNo = new HashMap<>();
         Set<String> bizNos = new HashSet<>();
-        for (ParsedRow row : chunk) {
+        for (ParsedRow row : rows) {
             if (row.bizNo() != null) bizNos.add(row.bizNo());
         }
         if (!bizNos.isEmpty()) {
@@ -181,7 +187,7 @@ public class RegistryImportServiceImpl implements RegistryImportService {
             List<BusinessEntity> toCreate = new ArrayList<>();
             for (String bizNo : bizNos) {
                 if (businessByBizNo.containsKey(bizNo)) continue;
-                ParsedRow first = chunk.stream().filter(r -> bizNo.equals(r.bizNo())).findFirst().orElse(null);
+                ParsedRow first = rows.stream().filter(r -> bizNo.equals(r.bizNo())).findFirst().orElse(null);
                 BusinessEntity business = new BusinessEntity(bizNo, first == null ? bizNo : first.name());
                 if (first != null) business.setFoundedDate(first.foundedDate());
                 toCreate.add(business);
@@ -195,7 +201,7 @@ public class RegistryImportServiceImpl implements RegistryImportService {
             }
         }
 
-        List<String> sourceKeys = chunk.stream().map(ParsedRow::sourceKey).distinct().toList();
+        List<String> sourceKeys = rows.stream().map(ParsedRow::sourceKey).distinct().toList();
         Map<String, EstablishmentEntity> existingEst = new HashMap<>();
         for (EstablishmentEntity e : establishmentRepository.findBySourceSystemAndSourceKeyIn(sourceSystem, sourceKeys)) {
             existingEst.put(e.getSourceKey(), e);
@@ -205,8 +211,8 @@ public class RegistryImportServiceImpl implements RegistryImportService {
             existingSourceKeys.add(s.getSourceKey());
         }
 
-        List<EstablishmentEntity> toSave = new ArrayList<>(chunk.size());
-        for (ParsedRow row : chunk) {
+        List<EstablishmentEntity> toSave = new ArrayList<>(rows.size());
+        for (ParsedRow row : rows) {
             EstablishmentEntity est = existingEst.get(row.sourceKey());
             if (est == null) {
                 est = new EstablishmentEntity(sourceSystem, row.sourceKey(), row.name());

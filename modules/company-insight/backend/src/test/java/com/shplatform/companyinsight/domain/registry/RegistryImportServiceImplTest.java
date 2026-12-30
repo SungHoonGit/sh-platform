@@ -52,6 +52,7 @@ class RegistryImportServiceImplTest {
                 "1,0,테스트상사,1234,서울특별시 강남구 역삼동 123,62010,소프트웨어,10,2020-01-02,MGMT1,x,x,x,1112223334",
                 "2,0,테스트상사,01234,서울특별시 강남구 역삼동 124,62010,소프트웨어,5,2020-01-02,MGMT2,x,x,x,1112223334",
                 "3,0,무번호상사,04524,서울특별시 강남구 대치동 1,62010,소프트웨어,3,2021-01-01,,x,x,x,",
+                "4,0,테스트상사,01234,서울특별시 강남구 대치동 9,62010,소프트웨어,7,2020-01-02,MGMT1,x,x,x,1112223334",
                 "");
         Path file = tempDir.resolve("kcomwel.csv");
         Files.writeString(file, csv, StandardCharsets.UTF_8);
@@ -72,7 +73,7 @@ class RegistryImportServiceImplTest {
                 businessRepository, establishmentRepository, sourceRepository, districtRepository);
         RegistryImportService.ImportResult result = service.runImport("KCOMWEL_FILE", List.of(file));
 
-        assertThat(result.rows()).isEqualTo(3);
+        assertThat(result.rows()).isEqualTo(4);
         assertThat(result.saved()).isEqualTo(3);
         assertThat(result.businessesCreated()).isEqualTo(1);
         assertThat(result.skipped()).isEqualTo(0);
@@ -83,7 +84,7 @@ class RegistryImportServiceImplTest {
         List<EstablishmentEntity> saved = new ArrayList<>();
         captor.getValue().forEach(saved::add);
         assertThat(saved).hasSize(3);
-        assertThat(saved.get(0).getLegalCode()).isEqualTo("1168010100");
+        assertThat(saved.get(0).getLegalCode()).isEqualTo("1168010300");
         assertThat(saved.get(0).getInternalIndustryCode()).isEqualTo("62010");
         assertThat(saved.get(2).getBizNo()).isNull();
     }
